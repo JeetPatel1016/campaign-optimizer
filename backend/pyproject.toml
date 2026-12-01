@@ -12,6 +12,9 @@ dependencies = [
     "pyarrow>=18",
 ]
 
+[project.scripts]
+campopt = "campopt.cli:main"
+
 [project.optional-dependencies]
 # `llm` and `trends` extras are added in Phase 5.
 dev = [

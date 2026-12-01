@@ -55,6 +55,7 @@ class World:
         shape = (cfg.n_campaigns, cfg.n_days)
         self.delivery = r_noise.uniform(*cfg.delivery_range, shape)
         self.revenue_z = r_noise.standard_normal(shape)
+        self.maturity_jitter = np.exp(r_noise.normal(0, cfg.maturity_jitter_sd, shape))
 
         self.day = 0
         self.budget, self.spend, self.clicks, self.revenue = (np.zeros(shape) for _ in range(4))

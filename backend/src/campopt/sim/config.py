@@ -4,12 +4,14 @@ Values are assumptions, not fitted to real data.
 """
 
 from dataclasses import dataclass, field
+from datetime import date
 
 
 @dataclass(frozen=True)
 class SimConfig:
     seed: int = 7
     n_days: int = 120  # simulated days; day 0 is the first campaign day
+    start_date: date = date(2026, 1, 1)  # calendar date of day 0
     history_days: int = 400  # demand history before day 0, for year-over-year features
 
     # Portfolio
@@ -101,10 +103,12 @@ class SimConfig:
     cpc_log_sd: float = 0.3
     revenue_noise_k: float = 0.12  # daily revenue CV = 1 / sqrt(k * clicks)
 
-    # Reporting delay
+    # Reporting delay: share reported by age a = (1 - exp(-(a + 1) / tau)) ** jitter
     maturity_tau: dict[str, float] = field(
         default_factory=lambda: {"google": 1.0, "bing": 1.2, "facebook": 1.6, "taboola": 2.6}
     )
+    maturity_jitter_sd: float = 0.25  # jitter = exp(normal(0, sd)) per campaign-day
+    maturity_full_age: int = 10  # fully reported from this age
 
     # Search demand (log scale), per topic x country
     season_amp: float = 0.15  # annual; southern hemisphere in opposite phase
