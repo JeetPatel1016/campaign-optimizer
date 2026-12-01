@@ -7,11 +7,13 @@ exception: it is built from the World on purpose, as an upper bound.
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
 
+from campopt.llm.layer import LLMLayer
+from campopt.llm.trends import SyntheticTrends, TrendsProvider
 from campopt.model.estimator import estimate
 from campopt.model.maturity import fit_maturity
 from campopt.model.noise import NoiseModel, fit_drift, fit_noise_by_source
@@ -31,8 +33,10 @@ class View:
     """What an optimizer may know on the morning of `day`: the lake and its own app state."""
 
     day: int
+    as_of: date  # the load date: data covers the days before it
     costrev: pd.DataFrame  # last WINDOW_DAYS days
     revisions: Callable[[], pd.DataFrame]  # loaded only when a policy refits
+    trends: Callable[[], TrendsProvider]  # loaded only when the LLM layer needs it
     ids: list[str]
     budget: Floats  # current budgets, by campaign index
     launch_budget: Floats
@@ -73,8 +77,8 @@ def naive_policy(world: World) -> Policy:
 class ModelPolicy:
     """The optimizer: fits maturity, noise and drift weekly; estimates and decides daily."""
 
-    def __init__(self, preset: Preset, target: float = 1.2) -> None:
-        self.preset, self.target = preset, target
+    def __init__(self, preset: Preset, target: float = 1.2, llm: LLMLayer | None = None) -> None:
+        self.preset, self.target, self.llm = preset, target, llm
         self.fit_day = -REFIT_EVERY
         self.maturity: dict[str, Floats] = {}
         self.noise: dict[str, NoiseModel] = {}
@@ -87,15 +91,24 @@ class ModelPolicy:
             self.drift = fit_drift(view.costrev, self.noise)
             self.fit_day = view.day
         est = estimate(view.costrev, self.maturity, self.noise, self.preset.half_life, self.drift)
-        idx = est["campaign_id"].map({c: i for i, c in enumerate(view.ids)}).to_numpy()
+        index = {c: i for i, c in enumerate(view.ids)}
+        idx = est["campaign_id"].map(index).to_numpy()
         est["budget"], est["launch_budget"] = view.budget[idx], view.launch_budget[idx]
+        decisions = decide(est, self.preset, self.target)
+        if self.llm is not None:
+            decisions = self.llm.run(
+                view.as_of, est, decisions, view.trends(), self.preset, self.target
+            )
         out = view.budget.copy()
-        out[idx] = decide(est, self.preset, self.target)["new_budget"].to_numpy()
+        out[decisions["campaign_id"].map(index).to_numpy()] = decisions["new_budget"].to_numpy()
         return out
 
 
-def model_policy(preset: Preset, target: float = 1.2) -> Callable[[World], Policy]:
-    return lambda world: ModelPolicy(preset, target)
+def model_policy(
+    preset: Preset, target: float = 1.2, llm: Callable[[], LLMLayer] | None = None
+) -> Callable[[World], Policy]:
+    """`llm` makes a fresh LLM layer per run (each run needs its own cache)."""
+    return lambda world: ModelPolicy(preset, target, llm() if llm else None)
 
 
 def run(cfg: SimConfig, make_policy: Callable[[World], Policy]) -> World:
@@ -110,8 +123,10 @@ def run(cfg: SimConfig, make_policy: Callable[[World], Policy]) -> World:
             cr = cr[cr["date"] >= cfg.start_date + timedelta(days=day - WINDOW_DAYS)]
             view = View(
                 day=day,
+                as_of=cfg.start_date + timedelta(days=day),
                 costrev=cr,
                 revisions=lambda day=day: reporting.revenue_revisions(world, day, WINDOW_DAYS),  # type: ignore[misc]
+                trends=lambda day=day: SyntheticTrends(reporting.trends_wide(world, day)),  # type: ignore[misc]
                 ids=world.ids,
                 budget=budget.copy(),
                 launch_budget=world.launch_budget.copy(),

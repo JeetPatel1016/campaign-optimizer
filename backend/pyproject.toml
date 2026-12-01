@@ -16,7 +16,7 @@ dependencies = [
 campopt = "campopt.cli:main"
 
 [project.optional-dependencies]
-# `llm` and `trends` extras are added in Phase 5.
+llm = ["openai>=3.62"]
 dev = [
     "pytest>=8.3",
     "ruff>=0.8",

@@ -22,7 +22,7 @@ from campopt.sim.world import Floats, World
 ENGINE = Path(campopt.__file__).parent
 
 
-@pytest.mark.parametrize("package", ["model", "policy"])
+@pytest.mark.parametrize("package", ["model", "policy", "llm"])
 def test_engine_never_touches_the_simulator(package: str) -> None:
     """The model and policy only see lake data, so they may not import the sim or evaluation."""
     for path in (ENGINE / package).glob("*.py"):

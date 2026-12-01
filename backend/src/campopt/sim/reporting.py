@@ -92,12 +92,29 @@ def revenue_revisions(world: World, as_of: int, window: int | None = None) -> pd
     return pd.concat(frames, ignore_index=True)[cols]
 
 
+def _interest(world: World, as_of: int) -> Floats:
+    """Search interest (topics x countries x days), scaled 0-100 over the history to date."""
+    interest = np.exp(world.log_demand[..., : world.cfg.history_days + as_of])
+    out: Floats = np.round(100 * interest / interest.max(axis=-1, keepdims=True))
+    return out
+
+
+def trends_wide(world: World, as_of: int) -> pd.DataFrame:
+    """The trends table as dates x (topic, country) columns."""
+    cfg = world.cfg
+    interest = _interest(world, as_of)
+    n_t, n_k, n = interest.shape
+    return pd.DataFrame(
+        interest.reshape(n_t * n_k, n).T,
+        index=_dates(world, np.arange(n) - cfg.history_days),
+        columns=pd.MultiIndex.from_product([world.topics, list(cfg.countries)]),
+    )
+
+
 def trends(world: World, as_of: int) -> pd.DataFrame:
     """Search interest per topic x country x day, scaled 0-100 over the history to date."""
     cfg = world.cfg
-    n = cfg.history_days + as_of
-    interest = np.exp(world.log_demand[..., :n])
-    interest = np.round(100 * interest / interest.max(axis=-1, keepdims=True))
+    interest = _interest(world, as_of)
     t, k, d = np.indices(interest.shape).reshape(3, -1)
     verticals = list(cfg.verticals)
     return pd.DataFrame(

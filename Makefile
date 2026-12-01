@@ -5,7 +5,7 @@ RUN := cd $(BACKEND) && $(UV) run
 .PHONY: install test lint format backtest tune up
 
 install:  ## Install Python 3.12 and all backend deps (incl. dev)
-	cd $(BACKEND) && $(UV) sync --extra dev
+	cd $(BACKEND) && $(UV) sync --extra dev --extra llm
 
 test:  ## Unit tests (no containers)
 	$(RUN) pytest

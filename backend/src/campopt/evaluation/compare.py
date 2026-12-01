@@ -14,6 +14,8 @@ from campopt.evaluation.backtest import (
 )
 from campopt.evaluation.metrics import metrics
 from campopt.evaluation.tune import load
+from campopt.llm.advisor import SimulatedAdvisor
+from campopt.llm.layer import LLMLayer
 from campopt.policy.presets import PRESETS
 from campopt.sim.config import SimConfig
 from campopt.sim.world import World
@@ -26,16 +28,29 @@ BASELINES: dict[str, Callable[[World], Policy]] = {
 }
 
 
-def make_policy(name: str) -> Callable[[World], Policy]:
-    """'static', 'naive', 'oracle', or '<preset>' / '<preset>-tuned' for the model."""
-    if name in BASELINES:
-        return BASELINES[name]
-    preset, _, tuned = name.partition("-")
-    return model_policy(load(TUNED_PATH)[preset] if tuned else PRESETS[preset])
-
-
 def run_named(name: str, seed: int, days: int) -> dict[str, float]:
-    return metrics(run(SimConfig(seed=seed, n_days=days), make_policy(name)))
+    """'static', 'naive', 'oracle', or a preset: '<preset>[-tuned][+llm]'.
+
+    '+llm' adds the LLM layer in 'on' mode with the simulated advisor, and reports its calls.
+    """
+    cfg = SimConfig(seed=seed, n_days=days)
+    if name in BASELINES:
+        return metrics(run(cfg, BASELINES[name]))
+    base, _, llm = name.partition("+")
+    preset, _, tuned = base.partition("-")
+    layers: list[LLMLayer] = []
+
+    def new_layer() -> LLMLayer:
+        layers.append(LLMLayer(SimulatedAdvisor(), mode="on"))
+        return layers[-1]
+
+    params = load(TUNED_PATH)[preset] if tuned else PRESETS[preset]
+    out = metrics(run(cfg, model_policy(params, llm=new_layer if llm else None)))
+    if layers:
+        days_run = layers[0].daily
+        for key in ("candidates", "cache_hits", "flat", "calls", "skipped_budget", "cost"):
+            out[f"llm_{key}_per_day"] = sum(d[key] for d in days_run) / len(days_run)
+    return out
 
 
 def compare(
@@ -50,7 +65,7 @@ def compare(
     out = {}
     for n in names:
         rows = [by[n, s] for s in seeds]
-        mean = {k: sum(r[k] for r in rows) / len(rows) for k in rows[0]}
+        mean = {k: sum(r[k] for r in rows) / len(rows) for k in rows[0]}  # same keys per name
         ratios = [by[n, s]["profit"] / by["oracle", s]["profit"] for s in seeds]
         out[n] = {"pct_of_oracle": 100 * sum(ratios) / len(ratios), **mean}
     return out
