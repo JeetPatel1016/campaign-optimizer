@@ -11,7 +11,7 @@ build/
 
 # Local config and data
 .env
-lake/
+/lake/
 backend/lake/
 *.parquet
 backtest-results/
