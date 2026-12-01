@@ -1,7 +1,8 @@
 """ROAS posterior per campaign: maturity-corrected, noise-weighted, decayed, with group priors.
 
 For each campaign-day: y = log(corrected revenue / spend) + s2 / 2 (Jensen correction), with
-s2 = sigma2 / spend + floor and weight w = M * 0.5 ** (age / half_life) / s2. The posterior on
+s2 = sigma2 / spend + floor and weight w = M * 0.5 ** (age / half_life) / (s2 + drift * age),
+where drift * age is how far true ROAS may have moved since that day. The posterior on
 log ROAS is Normal with precision 1 / prior_var + sum(w) and mean
 (prior_mean / prior_var + sum(w * y)) / precision.
 """
@@ -75,10 +76,12 @@ def posterior(
     half_life: Floats,
     prior_mean: Floats | None = None,
     prior_var: float | None = None,
+    drift: float = 0.0,
 ) -> tuple[Floats, Floats]:
     """Mean and variance of log ROAS per campaign. Without a prior, data-less campaigns get NaN."""
     valid = np.isfinite(obs.y)
-    w = np.where(valid, obs.maturity * 0.5 ** (obs.age / half_life[obs.code]) / obs.s2, 0.0)
+    decay = 0.5 ** (obs.age / half_life[obs.code])
+    w = np.where(valid, obs.maturity * decay / (obs.s2 + drift * obs.age), 0.0)
     w_sum = np.bincount(obs.code, w, obs.n)
     wy_sum = np.bincount(obs.code, w * np.where(valid, obs.y, 0.0), obs.n)
     if prior_mean is None or prior_var is None:
@@ -116,10 +119,11 @@ def estimate(
     maturity: dict[str, Floats],
     noise: dict[str, NoiseModel],
     half_life: float,
+    drift: float = 0.0,
 ) -> pd.DataFrame:
     """One row per campaign: posterior of log ROAS, prior, shift flag and summary columns."""
     obs = observations(costrev, maturity, noise)
-    flat_mean, flat_var = posterior(obs, np.full(obs.n, FLAT_HALF_LIFE))
+    flat_mean, flat_var = posterior(obs, np.full(obs.n, FLAT_HALF_LIFE), drift=drift)
     groups = [pd.factorize(obs.campaigns[c])[0] for c in ("vertical", "topic", "country")]
     prior = fit_priors(flat_mean, flat_var, *groups)
 
@@ -127,7 +131,7 @@ def estimate(
     z = shift_z(obs.code, obs.age, obs.y, precision, obs.n)
     shifted = np.abs(z) > SHIFT_Z
     h = np.where(shifted, SHIFT_HALF_LIFE, half_life)
-    mean, var = posterior(obs, h, prior.mean, prior.var)
+    mean, var = posterior(obs, h, prior.mean, prior.var, drift)
     return obs.campaigns.assign(
         mean_log=mean,
         var_log=var,

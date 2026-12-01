@@ -56,3 +56,28 @@ def fit_noise_by_source(costrev: pd.DataFrame, min_days: int = 20) -> dict[str, 
         enough = _mature(part)["date"].nunique() >= min_days
         out[str(source)] = fit_noise(part) if enough else pooled
     return out
+
+
+MAX_DRIFT_LAG = 14
+
+
+def fit_drift(costrev: pd.DataFrame, noise: dict[str, NoiseModel], trim: float = 0.01) -> float:
+    """Daily variance q of random-walk drift in log ROAS.
+
+    For mature days `lag` apart, half the squared change minus the two days' expected noise grows
+    by about q / 2 per day of lag; the slope is fitted over lags 1..MAX_DRIFT_LAG.
+    """
+    df = _mature(costrev)
+    model = df["traffic_source"].map(noise)
+    df["s2"] = [m.sigma2 for m in model] / df["spend"] + [m.floor for m in model]
+    df = df[["campaign_id", "date", "y", "s2"]]
+    excess = []
+    for lag in range(1, MAX_DRIFT_LAG + 1):
+        later = df.assign(date=df["date"] - pd.Timedelta(days=lag))
+        pairs = df.merge(later, on=["campaign_id", "date"], suffixes=("", "_later"))
+        half_sq = 0.5 * (pairs["y_later"] - pairs["y"]) ** 2
+        keep = half_sq <= half_sq.quantile(1 - trim)
+        expected = 0.5 * (pairs["s2"] + pairs["s2_later"])
+        excess.append(float((half_sq - expected)[keep].mean()))
+    slope = np.polyfit(np.arange(1, MAX_DRIFT_LAG + 1), excess, 1)[0]
+    return max(2 * float(slope), 0.0)

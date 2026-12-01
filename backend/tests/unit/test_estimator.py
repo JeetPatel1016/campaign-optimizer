@@ -88,5 +88,6 @@ def test_estimate_runs_on_sim_data() -> None:
 
 def test_model_beats_raw_window() -> None:
     result = accuracy(simulate_static(SimConfig(seed=7, n_days=60)), 60)
-    assert result["model_mae"] < 0.6 * result["raw7_mae"]
+    assert result["model_mae"] < 0.5 * result["raw7_mae"]
     assert abs(result["model_bias"]) < 0.05
+    assert result["coverage_90"] > 0.75

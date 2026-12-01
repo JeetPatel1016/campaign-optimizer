@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 
 from campopt.model.maturity import FULL_AGE, fit_maturity
-from campopt.model.noise import NoiseModel, fit_noise, fit_noise_by_source
+from campopt.model.noise import NoiseModel, fit_drift, fit_noise, fit_noise_by_source
 from campopt.sim import reporting
 from campopt.sim.calibrate import simulate_static
 from campopt.sim.config import SimConfig
@@ -71,3 +71,25 @@ def test_noise_thin_source_uses_pooled_fit(world: World) -> None:
     first_dates = sorted(cr["date"].unique())[:5]
     thin = cr[(cr["traffic_source"] != "bing") | cr["date"].isin(first_dates)]
     assert fit_noise_by_source(thin)["bing"] == fit_noise(thin)
+
+
+def test_drift_recovers_known_random_walk() -> None:
+    """Log ROAS = random walk (daily variance q) + noise of known size; fit_drift finds q."""
+    rng = np.random.default_rng(0)
+    q, noise = 0.004, NoiseModel(sigma2=2.0, floor=0.01)
+    n_campaigns, n_days, spend = 300, 60, 100.0
+    level = np.cumsum(rng.normal(0, np.sqrt(q), (n_campaigns, n_days)), axis=1)
+    s2 = float(noise.variance(spend))
+    y = level + rng.normal(0, np.sqrt(s2), level.shape)
+    dates = pd.date_range("2026-01-01", periods=n_days).date
+    cr = pd.DataFrame(
+        {
+            "campaign_id": np.repeat(np.arange(n_campaigns), n_days).astype(str),
+            "traffic_source": "google",
+            "date": np.tile(dates, n_campaigns),
+            "spend": spend,
+            "revenue": spend * np.exp(y.ravel()),
+            "load_date": dates[-1] + pd.Timedelta(days=60),
+        }
+    )
+    assert fit_drift(cr, {"google": noise}) == pytest.approx(q, rel=0.3)
