@@ -3,7 +3,8 @@
 `as_of` is a load date as a day index: data covers days before it, and yesterday has age 0.
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
+from functools import lru_cache
 from typing import Any
 
 import numpy as np
@@ -22,8 +23,15 @@ def reported_share(world: World, days: Ints, ages: Ints) -> Floats:
     return out
 
 
-def _dates(world: World, days: Ints) -> list[object]:
-    return [world.cfg.start_date + timedelta(days=int(d)) for d in days]
+@lru_cache(maxsize=8)
+def _calendar(start: date, first: int, last: int) -> npt.NDArray[np.object_]:
+    """Dates for day indexes first..last-1, built once and indexed into."""
+    return np.array([start + timedelta(days=d) for d in range(first, last)], dtype=object)
+
+
+def _dates(world: World, days: Ints) -> npt.NDArray[np.object_]:
+    cfg = world.cfg
+    return _calendar(cfg.start_date, -cfg.history_days, cfg.n_days)[days + cfg.history_days]
 
 
 def _campaign_rows(world: World, days: Ints, **cols: npt.NDArray[Any]) -> pd.DataFrame:
@@ -33,7 +41,7 @@ def _campaign_rows(world: World, days: Ints, **cols: npt.NDArray[Any]) -> pd.Dat
     verticals = list(cfg.verticals)
     out = pd.DataFrame(
         {
-            "date": np.array(_dates(world, days[d])),
+            "date": _dates(world, days[d]),
             "campaign_id": np.array(world.ids)[c],
             "traffic_source": np.array(cfg.sources)[world.source[c]],
             "vertical": np.array(verticals)[world.topic_vertical[world.topic[c]]],
@@ -63,11 +71,15 @@ def costrev(world: World, as_of: int) -> pd.DataFrame:
     return out
 
 
-def revenue_revisions(world: World, as_of: int) -> pd.DataFrame:
-    """Revenue for each campaign-day as reported on each load date, up to full maturity."""
+def revenue_revisions(world: World, as_of: int, window: int | None = None) -> pd.DataFrame:
+    """Revenue for each campaign-day as reported on each load date, up to full maturity.
+
+    With `window`, only days in the last `window` days before `as_of`.
+    """
+    first = 0 if window is None else max(as_of - window, 0)
     frames = []
     for age in range(world.cfg.maturity_full_age + 1):
-        days = np.arange(min(as_of - age, world.day))
+        days = np.arange(first, min(as_of - age, world.day))
         if days.size == 0:
             continue
         ages = np.full(days.size, age)

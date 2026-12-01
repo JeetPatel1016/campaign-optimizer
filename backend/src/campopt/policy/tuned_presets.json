@@ -1,0 +1,38 @@
+[
+  {
+    "name": "conservative",
+    "margin": 0.1,
+    "max_up": 0.15,
+    "max_down": 0.25,
+    "p_up": 0.7,
+    "p_down": 0.65,
+    "p_pause": 0.9,
+    "half_life": 7,
+    "cooldown": 1,
+    "min_spend": 50
+  },
+  {
+    "name": "balanced",
+    "margin": 0.05,
+    "max_up": 0.25,
+    "max_down": 0.3,
+    "p_up": 0.7,
+    "p_down": 0.65,
+    "p_pause": 0.9,
+    "half_life": 7,
+    "cooldown": 1,
+    "min_spend": 50
+  },
+  {
+    "name": "aggressive",
+    "margin": 0.0,
+    "max_up": 0.5,
+    "max_down": 0.4,
+    "p_up": 0.8,
+    "p_down": 0.65,
+    "p_pause": 0.85,
+    "half_life": 7,
+    "cooldown": 1,
+    "min_spend": 50
+  }
+]

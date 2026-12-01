@@ -65,19 +65,29 @@ def fit_drift(costrev: pd.DataFrame, noise: dict[str, NoiseModel], trim: float =
     """Daily variance q of random-walk drift in log ROAS.
 
     For mature days `lag` apart, half the squared change minus the two days' expected noise grows
-    by about q / 2 per day of lag; the slope is fitted over lags 1..MAX_DRIFT_LAG.
+    by about q / 2 per day of lag; the slope is fitted over lags 1..MAX_DRIFT_LAG that have pairs.
+    Returns 0 when fewer than 3 lags have data (too little history to tell drift from noise).
     """
     df = _mature(costrev)
     model = df["traffic_source"].map(noise)
     df["s2"] = [m.sigma2 for m in model] / df["spend"] + [m.floor for m in model]
-    df = df[["campaign_id", "date", "y", "s2"]]
-    excess = []
-    for lag in range(1, MAX_DRIFT_LAG + 1):
-        later = df.assign(date=df["date"] - pd.Timedelta(days=lag))
-        pairs = df.merge(later, on=["campaign_id", "date"], suffixes=("", "_later"))
-        half_sq = 0.5 * (pairs["y_later"] - pairs["y"]) ** 2
-        keep = half_sq <= half_sq.quantile(1 - trim)
-        expected = 0.5 * (pairs["s2"] + pairs["s2_later"])
+    # campaign x calendar-day grids, NaN where a campaign has no mature day
+    days = pd.date_range(df["date"].min(), df["date"].max())
+    y, s2 = (
+        df.pivot(index="campaign_id", columns="date", values=col).reindex(columns=days).to_numpy()
+        for col in ("y", "s2")
+    )
+    lags, excess = [], []
+    for lag in range(1, min(MAX_DRIFT_LAG, len(days) - 1) + 1):
+        half_sq = 0.5 * (y[:, lag:] - y[:, :-lag]) ** 2
+        expected = 0.5 * (s2[:, lag:] + s2[:, :-lag])
+        ok = np.isfinite(half_sq)
+        if not ok.any():
+            continue
+        keep = ok & (half_sq <= np.quantile(half_sq[ok], 1 - trim))
+        lags.append(lag)
         excess.append(float((half_sq - expected)[keep].mean()))
-    slope = np.polyfit(np.arange(1, MAX_DRIFT_LAG + 1), excess, 1)[0]
+    if len(lags) < 3:
+        return 0.0
+    slope = np.polyfit(lags, excess, 1)[0]
     return max(2 * float(slope), 0.0)

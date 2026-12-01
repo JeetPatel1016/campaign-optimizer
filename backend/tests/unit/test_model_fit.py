@@ -93,3 +93,10 @@ def test_drift_recovers_known_random_walk() -> None:
         }
     )
     assert fit_drift(cr, {"google": noise}) == pytest.approx(q, rel=0.3)
+
+
+def test_drift_with_short_history_is_finite(world: World) -> None:
+    """On day 21 only ~11 days are mature, so long lags have no pairs."""
+    cr = reporting.costrev(world, 21)
+    q = fit_drift(cr, fit_noise_by_source(cr))
+    assert np.isfinite(q) and q >= 0
