@@ -8,6 +8,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 ACTION = Enum("scale_up", "scale_down", "hold", "pause", name="action")
 BUDGET_SOURCE = Enum("optimizer", "cm", "hard_rule", name="budget_source")
+RUN_STATUS = Enum("queued", "running", "done", "failed", name="run_status")
 LLM_MODE = Enum("shadow", "on", name="llm_mode")  # no calls are made when off
 
 
@@ -98,7 +99,7 @@ class Run(Base):
     as_of: Mapped[date] = mapped_column(index=True)  # load date the run used
     started_at: Mapped[datetime] = mapped_column(server_default=func.now())
     finished_at: Mapped[datetime | None]
-    status: Mapped[str] = mapped_column(Enum("running", "done", "failed", name="run_status"))
+    status: Mapped[str] = mapped_column(RUN_STATUS)
     campaigns: Mapped[int] = mapped_column(default=0)
     action_counts: Mapped[dict[str, Any]] = mapped_column(default=dict)  # action -> count
     llm_calls: Mapped[int] = mapped_column(default=0)

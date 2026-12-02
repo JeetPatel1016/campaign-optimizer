@@ -125,3 +125,15 @@ def test_llm_calls_are_stored_and_the_daily_cap_spans_runs(
     assert len(calls) == 2 and all(c.run_id == first for c in calls)
     run = session.get(models.Run, first)
     assert run is not None and run.llm_calls == 2 and run.llm_stats["candidates"] > 0
+
+
+def test_a_queued_run_is_picked_up_by_id(session: Session, world: World, lake: Path) -> None:
+    day = world.cfg.start_date + timedelta(days=DAY)
+    queued = models.Run(as_of=day, status="queued")
+    session.add(queued)
+    session.commit()
+    run_id = run_daily(session, day, settings(lake, llm_mode="off"), SimulatedAdvisor(), queued.id)
+    assert run_id == queued.id
+    assert session.scalar(select(func.count()).select_from(models.Run)) == 1
+    session.refresh(queued)
+    assert queued.status == "done" and queued.campaigns > 0

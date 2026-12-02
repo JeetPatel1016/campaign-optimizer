@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     mysql_user: str = "campopt"
     mysql_password: SecretStr = SecretStr("")
     database_url: str | None = None  # overrides the MySQL settings, e.g. sqlite:// in tests
+    redis_url: str = "redis://localhost:6379/0"
 
     openai_api_key: SecretStr | None = None
     openai_model: str = "gpt-6-luna"

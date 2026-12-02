@@ -115,12 +115,22 @@ def _budgets(session: Session, as_of: date) -> dict[str, float]:
 
 
 def run_daily(
-    session: Session, as_of: date, settings: Settings | None = None, advisor: Advisor | None = None
+    session: Session,
+    as_of: date,
+    settings: Settings | None = None,
+    advisor: Advisor | None = None,
+    run_id: int | None = None,
 ) -> int:
-    """Run the optimizer for load date `as_of` and return the run id."""
+    """Run the optimizer for load date `as_of` and return the run id.
+
+    `run_id` picks up a run the API already queued; otherwise a new run row is created.
+    """
     settings = settings or Settings()
-    run = models.Run(as_of=as_of, status="running")
-    session.add(run)
+    run = session.get(models.Run, run_id) if run_id is not None else None
+    if run is None:
+        run = models.Run(as_of=as_of)
+        session.add(run)
+    run.as_of, run.status = as_of, "running"
     session.commit()
     try:
         _run(session, run, as_of, settings, advisor or make_advisor(settings))

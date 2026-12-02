@@ -13,6 +13,10 @@ dependencies = [
     "alembic>=1.14",
     "pymysql>=1.1",
     "cryptography>=44",  # MySQL 8 default auth
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "rq>=2.0",
+    "redis>=5.2",
     "duckdb>=1.1",
     "pyarrow>=18",
 ]
@@ -27,6 +31,7 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "pandas-stubs>=2.2",
+    "httpx>=0.28",  # FastAPI TestClient
 ]
 
 [build-system]
