@@ -12,6 +12,13 @@ REPO_ROOT = Path(__file__).parents[3]
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
 
+    mysql_host: str = "localhost"
+    mysql_port: int = 3306
+    mysql_database: str = "campopt"
+    mysql_user: str = "campopt"
+    mysql_password: SecretStr = SecretStr("")
+    database_url: str | None = None  # overrides the MySQL settings, e.g. sqlite:// in tests
+
     openai_api_key: SecretStr | None = None
     openai_model: str = "gpt-6-luna"
     openai_price_in: float = 0.10  # dollars per 1M input tokens
@@ -20,3 +27,13 @@ class Settings(BaseSettings):
 
     llm_mode: Literal["off", "shadow", "on"] = "shadow"
     llm_max_calls_per_day: int = 10
+
+    @property
+    def sqlalchemy_url(self) -> str:
+        if self.database_url:
+            return self.database_url
+        password = self.mysql_password.get_secret_value()
+        return (
+            f"mysql+pymysql://{self.mysql_user}:{password}"
+            f"@{self.mysql_host}:{self.mysql_port}/{self.mysql_database}"
+        )

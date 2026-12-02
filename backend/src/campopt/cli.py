@@ -1,4 +1,4 @@
-"""Command line: campopt sim generate | calibrate, model accuracy, backtest, tune, llm sample."""
+"""Command line: campopt sim | model | backtest | tune | llm | db."""
 
 import argparse
 import json
@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Any
 
 from campopt.config import Settings
+from campopt.db import seed as db_seed
+from campopt.db.session import make_engine, make_sessions
 from campopt.evaluation import tune
 from campopt.evaluation.accuracy import accuracy
 from campopt.evaluation.backtest import ModelPolicy, morning_view
@@ -17,6 +19,7 @@ from campopt.policy.presets import PRESETS
 from campopt.sim import reporting
 from campopt.sim.calibrate import TARGETS, calibration, simulate_static
 from campopt.sim.config import SimConfig
+from campopt.sim.world import World
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -54,8 +57,21 @@ def main(argv: list[str] | None = None) -> None:
     sample.add_argument("--seed", type=int, default=1)
     sample.add_argument("--day", type=int, default=60)
     sample.add_argument("--out", type=Path, default=Path("tests/fixtures/openai_reply.json"))
+    db = commands.add_parser("db", help="MySQL").add_subparsers(dest="action", required=True)
+    db.add_parser("upgrade", help="apply migrations")
+    db_seed_cmd = db.add_parser("seed", help="add demo CMs, campaigns, presets and rules")
+    db_seed_cmd.add_argument("--seed", type=int, default=7, help="simulator seed for campaigns")
     args = parser.parse_args(argv)
 
+    if args.command == "db":
+        url = Settings().sqlalchemy_url
+        if args.action == "upgrade":
+            db_seed.upgrade(url)
+        else:
+            presets = tune.load(TUNED_PATH)
+            with make_sessions(make_engine(url))() as session:
+                db_seed.seed(session, World(SimConfig(seed=args.seed)), list(presets.values()))
+        return
     if args.command == "llm":
         record_openai_sample(args.seed, args.day, args.out)
         return

@@ -9,6 +9,10 @@ dependencies = [
     "scipy>=1.14",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
+    "sqlalchemy>=2.0",
+    "alembic>=1.14",
+    "pymysql>=1.1",
+    "cryptography>=44",  # MySQL 8 default auth
     "duckdb>=1.1",
     "pyarrow>=18",
 ]
