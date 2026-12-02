@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Enum, ForeignKey, String, func
+from sqlalchemy import JSON, Enum, ForeignKey, Numeric, String, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 ACTION = Enum("scale_up", "scale_down", "hold", "pause", name="action")
@@ -12,7 +12,16 @@ LLM_MODE = Enum("shadow", "on", name="llm_mode")  # no calls are made when off
 
 
 class Base(DeclarativeBase):
-    type_annotation_map = {str: String(64), dict[str, Any]: JSON, list[str]: JSON}
+    # floats are stored as exact decimals with 3 places, and read back as Python floats
+    type_annotation_map = {
+        str: String(64),
+        float: Numeric(12, 3, asdecimal=False),
+        dict[str, Any]: JSON,
+        list[str]: JSON,
+    }
+
+
+COST = Numeric(12, 6, asdecimal=False)  # LLM dollars: a call costs fractions of a cent
 
 
 class CMUser(Base):
@@ -93,7 +102,7 @@ class Run(Base):
     campaigns: Mapped[int] = mapped_column(default=0)
     action_counts: Mapped[dict[str, Any]] = mapped_column(default=dict)  # action -> count
     llm_calls: Mapped[int] = mapped_column(default=0)
-    llm_cost: Mapped[float] = mapped_column(default=0.0)
+    llm_cost: Mapped[float] = mapped_column(COST, default=0.0)
     llm_stats: Mapped[dict[str, Any]] = mapped_column(default=dict)  # candidates, cache hits, ...
 
 
@@ -131,5 +140,5 @@ class LLMAssessment(Base):
     reply: Mapped[dict[str, Any]]
     tokens_in: Mapped[int]
     tokens_out: Mapped[int]
-    cost: Mapped[float]
+    cost: Mapped[float] = mapped_column(COST)
     mode: Mapped[str] = mapped_column(LLM_MODE)
