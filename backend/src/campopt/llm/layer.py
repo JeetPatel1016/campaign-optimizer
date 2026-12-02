@@ -7,6 +7,7 @@ on (nudged decisions replace the originals).
 """
 
 import hashlib
+import re
 from collections import defaultdict
 from datetime import date
 from typing import Any, Literal
@@ -27,12 +28,20 @@ CACHE_DAYS = 7
 PROMPT_CAMPAIGN_COLS = ["traffic_source", "budget", "roas", "p_above_target", "trigger"]
 
 
+def match_country(name: str, asked: set[str]) -> str | None:
+    """The asked country code a reply means: exact, or the one code inside e.g. "Denmark (DK)"."""
+    if name in asked:
+        return name
+    found = [code for code in asked if re.search(rf"\b{re.escape(code)}\b", name)]
+    return found[0] if len(found) == 1 else None
+
+
 class LLMLayer:
     def __init__(
         self,
         advisor: Advisor,
         mode: Mode = "shadow",
-        max_calls_per_day: int = 3,
+        max_calls_per_day: int = 10,
         cache_days: int = CACHE_DAYS,
     ) -> None:
         self.advisor, self.mode = advisor, mode
@@ -85,9 +94,10 @@ class LLMLayer:
             reply = self.advisor.assess(ctx)
             asked = {c.country for c in asks[topic]}
             for ca in reply.assessment.countries:
-                if ca.country in asked:
-                    self.cache[topic, ca.country] = (as_of, ca, reply.assessment.confidence)
-                    notes[topic, ca.country] = (ca, reply.assessment.confidence)
+                country = match_country(ca.country, asked)
+                if country is not None:
+                    self.cache[topic, country] = (as_of, ca, reply.assessment.confidence)
+                    notes[topic, country] = (ca, reply.assessment.confidence)
             stats["calls"] += 1
             stats["cost"] += reply.cost
             self.calls.append(

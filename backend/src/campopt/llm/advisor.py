@@ -11,7 +11,10 @@ from campopt.llm.trends import FLAT_THRESHOLD
 SYSTEM_PROMPT = """You assess search demand for paid-traffic campaigns on one topic.
 Judge only what demand and market context imply for ROAS over the next 1-2 weeks.
 Use the numbers given and invent no data. Trends interest values are relative (0-100 per series).
+Campaign figures are context only: the statistics already account for past ROAS, so the
+multiplier must reflect demand and market conditions, not how well a campaign has done.
 Per country, give roas_multiplier in [0.7, 1.3]; use 1.0 when unclear.
+Use each country code exactly as given.
 Set confidence below 0.4 when signals conflict.
 Flag known regulatory and seasonal risks in risk_flags.
 Do not recommend budget changes."""
@@ -115,5 +118,6 @@ class OpenAIAdvisor:
         if response.output_parsed is None:
             raise RuntimeError(f"no structured reply for {ctx.topic}")
         usage = response.usage
-        cost = (usage.input_tokens * self.price_in + usage.output_tokens * self.price_out) / 1e6
-        return Reply(response.output_parsed, usage.input_tokens, usage.output_tokens, cost)
+        tokens_in, tokens_out = (usage.input_tokens, usage.output_tokens) if usage else (0, 0)
+        cost = (tokens_in * self.price_in + tokens_out * self.price_out) / 1e6
+        return Reply(response.output_parsed, tokens_in, tokens_out, cost)

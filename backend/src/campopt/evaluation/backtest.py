@@ -111,6 +111,22 @@ def model_policy(
     return lambda world: ModelPolicy(preset, target, llm() if llm else None)
 
 
+def morning_view(world: World, day: int, budget: Floats) -> View:
+    """What the optimizer sees on the morning of `day`, given the budgets it has set."""
+    cfg = world.cfg
+    cr = reporting.costrev(world, day)
+    return View(
+        day=day,
+        as_of=cfg.start_date + timedelta(days=day),
+        costrev=cr[cr["date"] >= cfg.start_date + timedelta(days=day - WINDOW_DAYS)],
+        revisions=lambda: reporting.revenue_revisions(world, day, WINDOW_DAYS),
+        trends=lambda: SyntheticTrends(reporting.trends_wide(world, day)),
+        ids=world.ids,
+        budget=budget.copy(),
+        launch_budget=world.launch_budget.copy(),
+    )
+
+
 def run(cfg: SimConfig, make_policy: Callable[[World], Policy]) -> World:
     """Play out cfg.n_days days; the policy acts from START_DAY. Paused campaigns stay paused."""
     world = World(cfg)
@@ -119,19 +135,7 @@ def run(cfg: SimConfig, make_policy: Callable[[World], Policy]) -> World:
     paused = np.zeros(len(world.ids), dtype=bool)
     for day in range(cfg.n_days):
         if day >= START_DAY:
-            cr = reporting.costrev(world, day)
-            cr = cr[cr["date"] >= cfg.start_date + timedelta(days=day - WINDOW_DAYS)]
-            view = View(
-                day=day,
-                as_of=cfg.start_date + timedelta(days=day),
-                costrev=cr,
-                revisions=lambda day=day: reporting.revenue_revisions(world, day, WINDOW_DAYS),  # type: ignore[misc]
-                trends=lambda day=day: SyntheticTrends(reporting.trends_wide(world, day)),  # type: ignore[misc]
-                ids=world.ids,
-                budget=budget.copy(),
-                launch_budget=world.launch_budget.copy(),
-            )
-            new = policy(view)
+            new = policy(morning_view(world, day, budget))
             paused |= (new <= 0) & (day >= world.launch_day)
             budget = np.where(paused, 0.0, new)
         world.step(budget)

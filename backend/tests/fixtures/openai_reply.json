@@ -1,0 +1,21 @@
+{
+  "model": "gpt-6-luna",
+  "prompt": "{\"topic\": \"cnc machines\", \"as_of\": \"2026-03-02\", \"target_roas\": 1.2, \"countries\": [{\"country\": \"DK\", \"features\": {\"momentum_7v28\": -0.058375634517766506, \"slope_28d\": -0.04389326200816723, \"yoy\": -0.18379237288135597, \"seasonal_outlook_14d\": -0.11273486430062629}, \"weekly_interest\": [58.4, 59.4, 58.4, 59.6, 59.4, 61.0, 61.9, 63.1, 61.7, 60.3, 59.1, 58.0, 55.7, 56.4, 55.0, 53.0], \"campaigns\": [{\"traffic_source\": \"taboola\", \"budget\": 62.445, \"roas\": 1.282, \"p_above_target\": 0.796, \"trigger\": \"uncertain\"}]}, {\"country\": \"KR\", \"features\": {\"momentum_7v28\": -0.04887063655030799, \"slope_28d\": -0.031418548419937076, \"yoy\": 0.6799999999999999, \"seasonal_outlook_14d\": -0.05907780979827082}, \"weekly_interest\": [88.4, 90.1, 88.4, 90.6, 90.9, 93.7, 93.9, 96.0, 94.0, 92.6, 91.1, 88.6, 86.1, 87.3, 85.9, 82.7], \"campaigns\": [{\"traffic_source\": \"facebook\", \"budget\": 122.482, \"roas\": 1.215, \"p_above_target\": 0.554, \"trigger\": \"uncertain\"}]}, {\"country\": \"NZ\", \"features\": {\"momentum_7v28\": 0.011470281543274341, \"slope_28d\": 0.0741884971641058, \"yoy\": -0.13697403760071625, \"seasonal_outlook_14d\": -0.020795660036166286}, \"weekly_interest\": [76.6, 76.7, 73.4, 73.3, 72.7, 72.7, 74.1, 76.4, 74.0, 70.3, 68.1, 67.9, 66.7, 69.3, 70.1, 69.3], \"campaigns\": [{\"traffic_source\": \"facebook\", \"budget\": 181.484, \"roas\": 3.378, \"p_above_target\": 1.0, \"trigger\": \"shifted\"}]}]}",
+  "output_text": "{\n  \"topic\": \"cnc machines\",\n  \"countries\": [\n    {\n      \"country\": \"DK\",\n      \"demand_trend\": \"declining\",\n      \"seasonal_outlook\": \"down\",\n      \"fit\": \"poor\",\n      \"roas_multiplier\": 0.85,\n      \"reason\": \"Recent momentum, 28-day slope, year-over-year interest, and the 14-day seasonal outlook are all negative; weekly interest has also eased from its earlier peak.\"\n    },\n    {\n      \"country\": \"KR\",\n      \"demand_trend\": \"stable\",\n      \"seasonal_outlook\": \"down\",\n      \"fit\": \"neutral\",\n      \"roas_multiplier\": 0.97,\n      \"reason\": \"Recent momentum, slope, and seasonal outlook are negative, while year-over-year interest is strongly positive. The near-term signals point to softness, but the longer comparison tempers the outlook.\"\n    },\n    {\n      \"country\": \"NZ\",\n      \"demand_trend\": \"stable\",\n      \"seasonal_outlook\": \"flat\",\n      \"fit\": \"neutral\",\n      \"roas_multiplier\": 1.0,\n      \"reason\": \"Momentum and the 28-day slope are slightly positive, but year-over-year interest remains negative and the seasonal outlook is close to flat, leaving the near-term signal mixed.\"\n    }\n  ],\n  \"risk_flags\": [\n    \"Near-term demand and seasonal outlook are weakening in DK and KR.\",\n    \"KR and NZ have mixed signals across recent momentum and year-over-year interest.\"\n  ],\n  \"confidence\": 0.38,\n  \"summary\": \"Near-term demand conditions are softest in DK. KR's strong year-over-year increase conflicts with weaker recent and seasonal signals, while NZ is broadly mixed. Multipliers reflect demand context only.\"\n}",
+  "usage": {
+    "input_tokens": 1043,
+    "input_tokens_details": {
+      "cache_write_tokens": 1040,
+      "cached_tokens": 0,
+      "cache_write_tokens_details": {
+        "ttl_12h_tokens": 0,
+        "ttl_30m_tokens": 1040
+      }
+    },
+    "output_tokens": 666,
+    "output_tokens_details": {
+      "reasoning_tokens": 278
+    },
+    "total_tokens": 1709
+  }
+}

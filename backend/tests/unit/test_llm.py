@@ -7,7 +7,7 @@ import pytest
 
 from campopt.llm.advisor import Reply, TopicContext
 from campopt.llm.gate import candidates
-from campopt.llm.layer import LLMLayer
+from campopt.llm.layer import LLMLayer, match_country
 from campopt.llm.schema import CountryAssessment, TopicAssessment
 from campopt.llm.trends import HISTORY_DAYS, SyntheticTrends, features, is_flat, weekly_means
 from campopt.policy.decide import decide
@@ -223,3 +223,11 @@ def test_daily_call_cap_keeps_the_top_topics() -> None:
     run_layer(layer, est)
     assert advisor.calls == 3 and layer.daily[0]["skipped_budget"] == 2
     assert {c["topic"] for c in layer.calls} == {"t4", "t3", "t2"}  # most money at stake
+
+
+def test_reply_country_names_match_the_codes_asked() -> None:
+    asked = {"DK", "KR", "US"}
+    assert match_country("DK", asked) == "DK"
+    assert match_country("Denmark (DK)", asked) == "DK"
+    assert match_country("Denmark", asked) is None
+    assert match_country("US or KR", asked) is None  # ambiguous

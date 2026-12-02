@@ -1,13 +1,18 @@
-"""Command line: campopt sim generate | calibrate, model accuracy, backtest, tune."""
+"""Command line: campopt sim generate | calibrate, model accuracy, backtest, tune, llm sample."""
 
 import argparse
 import json
 from pathlib import Path
+from typing import Any
 
+from campopt.config import Settings
 from campopt.evaluation import tune
 from campopt.evaluation.accuracy import accuracy
+from campopt.evaluation.backtest import ModelPolicy, morning_view
 from campopt.evaluation.compare import TUNED_PATH, compare
 from campopt.lake import store
+from campopt.llm.advisor import OpenAIAdvisor
+from campopt.llm.layer import LLMLayer
 from campopt.policy.presets import PRESETS
 from campopt.sim import reporting
 from campopt.sim.calibrate import TARGETS, calibration, simulate_static
@@ -44,8 +49,16 @@ def main(argv: list[str] | None = None) -> None:
     tn = commands.add_parser("tune", help="tune presets on the tuning seeds")
     tn.add_argument("--presets", nargs="+", default=list(PRESETS))
     tn.add_argument("--days", type=int, default=120)
+    llm = commands.add_parser("llm", help="LLM layer").add_subparsers(dest="action", required=True)
+    sample = llm.add_parser("sample", help="make one real OpenAI call and save it as a fixture")
+    sample.add_argument("--seed", type=int, default=1)
+    sample.add_argument("--day", type=int, default=60)
+    sample.add_argument("--out", type=Path, default=Path("tests/fixtures/openai_reply.json"))
     args = parser.parse_args(argv)
 
+    if args.command == "llm":
+        record_openai_sample(args.seed, args.day, args.out)
+        return
     if args.command == "backtest":
         results = compare(args.policies, args.seeds, args.days)
         cols = ["pct_of_oracle", "profit", "spend", "false_kills", "pauses", "loss_dollars"]
@@ -82,6 +95,56 @@ def main(argv: list[str] | None = None) -> None:
             lo, hi = TARGETS[name]
             status = "ok" if lo <= value <= hi else "OUT OF RANGE"
             print(f"{name:32s} {value:8.2f}   target {lo}-{hi}   {status}")
+
+
+def record_openai_sample(seed: int, day: int, out: Path) -> None:
+    """Run the optimizer on one simulated morning with a real OpenAI advisor (one call)."""
+    settings = Settings()
+    if settings.openai_api_key is None:
+        raise SystemExit("OPENAI_API_KEY is not set: copy .env.example to .env and fill it in")
+    from openai import OpenAI
+
+    client = OpenAI(api_key=settings.openai_api_key.get_secret_value())
+    recorded: list[dict[str, Any]] = []
+
+    class Recorder:  # passes calls through to OpenAI and keeps what was sent and received
+        responses = None
+
+        def parse(self, **kwargs: Any) -> Any:
+            response = client.responses.parse(**kwargs)
+            recorded.append(
+                {
+                    "model": response.model,
+                    "prompt": kwargs["input"][1]["content"],
+                    "output_text": response.output_text,
+                    "usage": response.usage.model_dump() if response.usage else None,
+                }
+            )
+            return response
+
+    recorder = Recorder()
+    recorder.responses = recorder  # type: ignore[assignment]
+    advisor = OpenAIAdvisor(
+        settings.openai_model,
+        settings.openai_price_in,
+        settings.openai_price_out,
+        settings.openai_web_search,
+        client=recorder,
+    )
+    world = simulate_static(SimConfig(seed=seed, n_days=day))
+    layer = LLMLayer(advisor, mode="shadow", max_calls_per_day=1)
+    ModelPolicy(tune.load(TUNED_PATH)["balanced"], llm=layer)(
+        morning_view(world, day, world.launch_budget)
+    )
+    if not recorded:
+        raise SystemExit("no campaign passed the gate on that morning; try another --day")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(recorded[0], indent=2) + "\n")
+    call = layer.calls[0]
+    print(
+        f"{call['topic']}: {call['tokens_in']} in / {call['tokens_out']} out, ${call['cost']:.5f}"
+    )
+    print(f"saved {out}")
 
 
 if __name__ == "__main__":
