@@ -29,6 +29,7 @@ class SyntheticTrends:
     @classmethod
     def from_long(cls, df: pd.DataFrame) -> "SyntheticTrends":
         """From lake rows with date, topic, country and interest columns."""
+        df = df.assign(date=pd.to_datetime(df["date"]).dt.date)  # lake dates arrive as timestamps
         return cls(df.pivot_table(index="date", columns=["topic", "country"], values="interest"))
 
     def interest(self, topic: str, country: str, end: date, days: int) -> Floats:

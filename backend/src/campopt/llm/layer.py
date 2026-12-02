@@ -9,6 +9,7 @@ on (nudged decisions replace the originals).
 import hashlib
 import re
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import date
 from typing import Any, Literal
 
@@ -21,6 +22,7 @@ from campopt.llm.schema import CountryAssessment
 from campopt.llm.trends import HISTORY_DAYS, TrendsProvider, features, is_flat, weekly_means
 from campopt.policy.decide import decide
 from campopt.policy.presets import Preset
+from campopt.policy.rules import DEFAULT_RULES, HardRule
 
 Mode = Literal["off", "shadow", "on"]
 MULTIPLIER_RANGE = (0.7, 1.3)
@@ -60,6 +62,7 @@ class LLMLayer:
         trends: TrendsProvider,
         preset: Preset,
         target: float,
+        rules: Sequence[HardRule] = DEFAULT_RULES,
     ) -> pd.DataFrame:
         """`est` needs budget and launch_budget columns; returns decisions with an llm_note."""
         cands = candidates(decisions, est, preset.min_spend)
@@ -87,7 +90,9 @@ class LLMLayer:
             priority[key[0]] += float(rows["priority"].sum())
 
         ranked = sorted(asks, key=priority.__getitem__, reverse=True)
-        allowed = ranked[: self.max_calls] if self.mode != "off" else []
+        made_today = sum(c["as_of"] == as_of for c in self.calls)  # earlier runs on this date
+        remaining = max(self.max_calls - made_today, 0) if self.mode != "off" else 0
+        allowed = ranked[:remaining]
         stats["skipped_budget"] = len(ranked) - len(allowed)
         for topic in allowed:
             ctx = TopicContext(topic, as_of, target, asks[topic])
@@ -114,7 +119,7 @@ class LLMLayer:
                 }
             )
         self.daily.append(stats)
-        return self._apply(cands, notes, est, decisions, preset, target)
+        return self._apply(cands, notes, est, decisions, preset, target, rules)
 
     def _apply(
         self,
@@ -124,6 +129,7 @@ class LLMLayer:
         decisions: pd.DataFrame,
         preset: Preset,
         target: float,
+        rules: Sequence[HardRule],
     ) -> pd.DataFrame:
         out = decisions.assign(llm_note="")
         assessed = {
@@ -147,7 +153,7 @@ class LLMLayer:
             return out
         sub = est[est["campaign_id"].isin(shift)].copy()
         sub["mean_log"] += sub["campaign_id"].map(shift)
-        redo = decide(sub, preset, target).set_index("campaign_id")
+        redo = decide(sub, preset, target, rules).set_index("campaign_id")
         redo["reason"] += " (after demand check)"
 
         if self.mode == "shadow":

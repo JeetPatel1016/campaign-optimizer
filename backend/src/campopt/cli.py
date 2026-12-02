@@ -2,10 +2,12 @@
 
 import argparse
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 from campopt.config import Settings
+from campopt.db import models
 from campopt.db import seed as db_seed
 from campopt.db.session import make_engine, make_sessions
 from campopt.evaluation import tune
@@ -15,6 +17,7 @@ from campopt.evaluation.compare import TUNED_PATH, compare
 from campopt.lake import store
 from campopt.llm.advisor import OpenAIAdvisor
 from campopt.llm.layer import LLMLayer
+from campopt.pipeline import run_daily
 from campopt.policy.presets import PRESETS
 from campopt.sim import reporting
 from campopt.sim.calibrate import TARGETS, calibration, simulate_static
@@ -61,8 +64,18 @@ def main(argv: list[str] | None = None) -> None:
     db.add_parser("upgrade", help="apply migrations")
     db_seed_cmd = db.add_parser("seed", help="add demo CMs, campaigns, presets and rules")
     db_seed_cmd.add_argument("--seed", type=int, default=7, help="simulator seed for campaigns")
+    run_cmd = commands.add_parser("run", help="one daily optimizer run against MySQL and the lake")
+    run_cmd.add_argument("--as-of", type=date.fromisoformat, required=True, help="load date")
     args = parser.parse_args(argv)
 
+    if args.command == "run":
+        with make_sessions(make_engine())() as session:
+            run_id = run_daily(session, args.as_of)
+            run = session.get(models.Run, run_id)
+            assert run is not None
+            print(f"run {run_id}: {run.campaigns} campaigns, actions {run.action_counts}")
+            print(f"LLM: {run.llm_calls} calls, ${run.llm_cost:.4f}, gate {run.llm_stats}")
+        return
     if args.command == "db":
         url = Settings().sqlalchemy_url
         if args.action == "upgrade":

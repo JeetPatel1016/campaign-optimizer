@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     llm_mode: Literal["off", "shadow", "on"] = "shadow"
     llm_max_calls_per_day: int = 10
 
+    lake_root: Path = REPO_ROOT / "lake"
+    auto_apply: bool = True  # apply recommendations without a CM click (demo)
+
     @property
     def sqlalchemy_url(self) -> str:
         if self.database_url:
