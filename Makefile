@@ -2,7 +2,7 @@ UV ?= uv
 BACKEND := backend
 RUN := cd $(BACKEND) && $(UV) run
 
-.PHONY: install test lint format backtest tune up integration
+.PHONY: install test lint format backtest tune up integration api-client
 
 install:  ## Install Python 3.12 and all backend deps (incl. dev)
 	cd $(BACKEND) && $(UV) sync --extra dev --extra llm
@@ -24,6 +24,10 @@ backtest:  ## Holdout backtest (Phase 4)
 
 tune:  ## Tune presets on the simulator (Phase 4)
 	@echo "tune: not implemented yet (Phase 4)"; exit 1
+
+api-client:  ## Regenerate the web's typed API client after API changes
+	$(RUN) campopt api-schema
+	cd web && npm run gen:api
 
 up:  ## The demo stack
 	docker compose up --build

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from campopt import datagen
-from campopt.config import Settings
+from campopt.config import REPO_ROOT, Settings
 from campopt.db import models
 from campopt.db import seed as db_seed
 from campopt.db.session import make_engine, make_sessions
@@ -71,8 +71,18 @@ def main(argv: list[str] | None = None) -> None:
     db_seed_cmd.add_argument("--seed", type=int, default=7, help="simulator seed for campaigns")
     run_cmd = commands.add_parser("run", help="one daily optimizer run against MySQL and the lake")
     run_cmd.add_argument("--as-of", type=date.fromisoformat, required=True, help="load date")
+    schema = commands.add_parser("api-schema", help="write the API's OpenAPI schema (web client)")
+    schema.add_argument(
+        "--out", type=Path, default=REPO_ROOT / "web" / "src" / "api" / "openapi.json"
+    )
     args = parser.parse_args(argv)
 
+    if args.command == "api-schema":
+        from campopt.api.main import app
+
+        args.out.write_text(json.dumps(app.openapi(), indent=2) + "\n", encoding="utf-8")
+        print(f"wrote {args.out}")
+        return
     if args.command == "run":
         with make_sessions(make_engine())() as session:
             run_id = run_daily(session, args.as_of)

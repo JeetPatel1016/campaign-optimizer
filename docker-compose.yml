@@ -101,6 +101,21 @@ services:
     volumes:
       - backtests:/data/backtest-results
 
+  # The CM screen at http://localhost:3000; nginx serves the built app and proxies /api.
+  web:
+    build: ./web
+    image: campopt-web
+    ports:
+      - "3000:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]  # nginx listens on IPv4 only
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      api:
+        condition: service_healthy
+
   # Database browser at http://localhost:8080 (server: mysql). Dev only:
   # docker compose --profile debug up -d adminer
   adminer:
