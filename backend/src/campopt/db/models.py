@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Enum, ForeignKey, Numeric, String, func
+from sqlalchemy import JSON, Enum, ForeignKey, Index, Numeric, String, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 ACTION = Enum("scale_up", "scale_down", "hold", "pause", name="action")
@@ -51,8 +51,12 @@ class Campaign(Base):
 
 class BudgetHistory(Base):
     __tablename__ = "budget_history"
+    # a campaign's history in date order, without a sort
+    __table_args__ = (
+        Index("ix_budget_history_campaign_date", "campaign_id", "effective_date", "id"),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
-    campaign_id: Mapped[str] = mapped_column(ForeignKey("campaigns.id"), index=True)
+    campaign_id: Mapped[str] = mapped_column(ForeignKey("campaigns.id"))
     effective_date: Mapped[date]  # first day the budget applies
     budget: Mapped[float]  # 0 = paused
     source: Mapped[str] = mapped_column(BUDGET_SOURCE)
@@ -95,8 +99,9 @@ class StrategySetting(Base):
 
 class Run(Base):
     __tablename__ = "runs"
+    __table_args__ = (Index("ix_runs_status_id", "status", "id"),)  # the newest finished run
     id: Mapped[int] = mapped_column(primary_key=True)
-    as_of: Mapped[date] = mapped_column(index=True)  # load date the run used
+    as_of: Mapped[date]  # load date the run used
     started_at: Mapped[datetime] = mapped_column(server_default=func.now())
     finished_at: Mapped[datetime | None]
     status: Mapped[str] = mapped_column(RUN_STATUS)
@@ -109,9 +114,11 @@ class Run(Base):
 
 class Recommendation(Base):
     __tablename__ = "recommendations"
+    # a campaign's estimates over time (run ids grow with time), without a sort
+    __table_args__ = (Index("ix_recommendations_campaign_run", "campaign_id", "run_id"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     run_id: Mapped[int] = mapped_column(ForeignKey("runs.id"), index=True)
-    campaign_id: Mapped[str] = mapped_column(ForeignKey("campaigns.id"), index=True)
+    campaign_id: Mapped[str] = mapped_column(ForeignKey("campaigns.id"))
     action: Mapped[str] = mapped_column(ACTION)
     budget: Mapped[float]
     new_budget: Mapped[float]
@@ -134,7 +141,7 @@ class LLMAssessment(Base):
     __tablename__ = "llm_assessments"
     id: Mapped[int] = mapped_column(primary_key=True)
     run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id"), index=True)
-    as_of: Mapped[date]
+    as_of: Mapped[date] = mapped_column(index=True)  # the LLM cache reads the last 7 days
     topic: Mapped[str]
     countries: Mapped[list[str]]
     context_hash: Mapped[str] = mapped_column(String(16))
