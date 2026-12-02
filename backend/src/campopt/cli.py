@@ -46,6 +46,11 @@ def main(argv: list[str] | None = None) -> None:
     sim.add_parser("init", help="seed MySQL and write the first days of history (demo stack)")
     tick = sim.add_parser("tick", help="play the next day with the budgets in MySQL (demo stack)")
     tick.add_argument("--post-run", metavar="URL", help="then queue a run, e.g. http://api:8000")
+    when = tick.add_mutually_exclusive_group()
+    when.add_argument(
+        "--date", type=date.fromisoformat, help="load date to play up to (default: today, UTC)"
+    )
+    when.add_argument("--next-day", action="store_true", help="play one more day (tests)")
 
     bt = commands.add_parser("backtest", help="compare policies on closed-loop backtests")
     bt.add_argument("--seeds", type=int, nargs="+", default=list(tune.HOLDOUT_SEEDS))
@@ -127,10 +132,19 @@ def main(argv: list[str] | None = None) -> None:
                 wrote = datagen.init(session, settings, list(tune.load(TUNED_PATH).values()))
                 print("wrote history" if wrote else "lake already has data; nothing to do")
             else:
-                load_date = datagen.tick(session, settings)
-                print(f"played {load_date - timedelta(days=1)}")
-                if args.post_run:
-                    queue_run(args.post_run, load_date)
+                today = args.date
+                if args.next_day:  # tests: one more day than the lake has
+                    latest = store.latest_date(settings.lake_root)
+                    today = latest + timedelta(days=2) if latest else None
+                load_date = datagen.tick(session, settings, today)
+                if load_date is not None:
+                    print(f"played up to {load_date - timedelta(days=1)}")
+                as_of = load_date or today or datagen.utc_today()
+                # queue today's run if there isn't one yet, so a failed POST is retried next tick
+                if args.post_run and not has_run(args.post_run, as_of):
+                    queue_run(args.post_run, as_of)
+                elif load_date is None:
+                    print("the lake already has yesterday; nothing to do")
         return
 
     world = simulate_static(SimConfig(seed=args.seed, n_days=args.days))
@@ -152,6 +166,12 @@ def main(argv: list[str] | None = None) -> None:
             lo, hi = TARGETS[name]
             status = "ok" if lo <= value <= hi else "OUT OF RANGE"
             print(f"{name:32s} {value:8.2f}   target {lo}-{hi}   {status}")
+
+
+def has_run(api: str, as_of: date) -> bool:
+    """Whether a run for `as_of` was already queued (whatever its status)."""
+    with urllib.request.urlopen(f"{api.rstrip('/')}/api/runs?limit=5", timeout=30) as response:
+        return any(run["as_of"] == as_of.isoformat() for run in json.load(response))
 
 
 def queue_run(api: str, as_of: date) -> None:

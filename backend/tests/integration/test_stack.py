@@ -20,10 +20,13 @@ pytestmark = pytest.mark.skipif(not API, reason="needs the stack: run `make inte
 
 
 def tick() -> int:
-    """Play the next simulated day in the scheduler container; returns the run it queued."""
+    """Play one more simulated day in the scheduler container; returns the run it queued.
+
+    The demo plays up to yesterday, so `--next-day` asks for the day after the lake's latest.
+    """
     out = subprocess.run(
         ["docker", "compose", "exec", "-T", "scheduler", "campopt", "sim", "tick",
-         "--post-run", "http://api:8000"],
+         "--post-run", "http://api:8000", "--next-day"],
         cwd=REPO, capture_output=True, text=True, check=True,
     ).stdout  # fmt: skip
     match = re.search(r"queued run (\d+)", out)

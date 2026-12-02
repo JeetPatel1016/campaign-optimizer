@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     backtest_path: Path = REPO_ROOT / "backtest-results" / "latest.json"
 
     sim_seed: int = 7
-    sim_history_days: int = 60  # days of data written when the lake is first created
+    sim_history_days: int = 180  # history written when the lake is created; it ends yesterday
     sim_horizon_days: int = 1825  # how far the demo world can run: 5 simulated years
 
     @property

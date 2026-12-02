@@ -82,7 +82,7 @@ services:
       redis:
         condition: service_healthy
 
-  # Every SIM_TICK: play the next day into the lake, then POST /api/runs.
+  # Every SIM_TICK: play any days up to yesterday into the lake, then POST /api/runs for today.
   scheduler:
     <<: *backend
     command: sh scheduler/run.sh
