@@ -672,6 +672,17 @@ export interface components {
             preset: string;
             /** Target Roas */
             target_roas: number;
+            /** Auto Apply */
+            auto_apply: boolean;
+        };
+        /** StrategyIn */
+        StrategyIn: {
+            /** Preset */
+            preset: string;
+            /** Target Roas */
+            target_roas: number;
+            /** Auto Apply */
+            auto_apply?: boolean | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -779,7 +790,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Strategy"];
+                "application/json": components["schemas"]["StrategyIn"];
             };
         };
         responses: {

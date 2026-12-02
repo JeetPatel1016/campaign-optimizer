@@ -1,8 +1,8 @@
 // Today's recommendations: filter, read the evidence, accept or reject. The current CM's pending
 // ones come first, then the biggest budgets.
-import { Alert, Box, Button, ButtonBase, InputAdornment, TextField, useMediaQuery } from "@mui/material";
+import { Alert, Box, Button, ButtonBase, InputAdornment, Link, TextField, useMediaQuery } from "@mui/material";
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 
 import { useDecision, useMe, useRecommendations, type RecommendationFilters } from "../api/queries";
 import { useCM } from "../cm";
@@ -48,7 +48,8 @@ export function RecommendationsPage() {
     ...(attention && { attention }),
     ...(mine && cmId !== null && { cm: cmId }),
   });
-  const target = useMe(cmId).data?.strategy.target_roas;
+  const strategy = useMe(cmId).data?.strategy;
+  const target = strategy?.target_roas;
   const decision = useDecision();
   const toast = useToast();
 
@@ -90,6 +91,12 @@ export function RecommendationsPage() {
         }
       />
       <RunBanner />
+      {strategy?.auto_apply && (
+        <Box role="note" sx={{ fontSize: 13, color: va.body }}>
+          Auto-apply is on: each new run's recommendations for your campaigns take effect as soon as it finishes.{" "}
+          <Link component={RouterLink} to="/strategy">Turn it off in Strategy</Link> to accept or reject them yourself.
+        </Box>
+      )}
       {decision.isError && <Alert severity="error" variant="outlined" onClose={() => decision.reset()}>{decision.error.message}</Alert>}
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 3 }}>
         <TextField

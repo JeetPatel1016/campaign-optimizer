@@ -108,7 +108,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Strategy"
+                "$ref": "#/components/schemas/StrategyIn"
               }
             }
           }
@@ -1753,9 +1753,43 @@
           },
           "target_roas": {
             "type": "number",
+            "title": "Target Roas"
+          },
+          "auto_apply": {
+            "type": "boolean",
+            "title": "Auto Apply"
+          }
+        },
+        "type": "object",
+        "required": [
+          "preset",
+          "target_roas",
+          "auto_apply"
+        ],
+        "title": "Strategy"
+      },
+      "StrategyIn": {
+        "properties": {
+          "preset": {
+            "type": "string",
+            "title": "Preset"
+          },
+          "target_roas": {
+            "type": "number",
             "maximum": 5.0,
             "exclusiveMinimum": 0.5,
             "title": "Target Roas"
+          },
+          "auto_apply": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto Apply"
           }
         },
         "type": "object",
@@ -1763,7 +1797,7 @@
           "preset",
           "target_roas"
         ],
-        "title": "Strategy"
+        "title": "StrategyIn"
       },
       "ValidationError": {
         "properties": {

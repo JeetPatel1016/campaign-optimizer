@@ -85,7 +85,7 @@ export function usePresets() {
 export function useSaveStrategy(cmId: number | null) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (body: Schemas["Strategy"]) => unwrap(await api.PUT("/api/me/strategy", { params: asCm(cmId!), body })),
+    mutationFn: async (body: Schemas["StrategyIn"]) => unwrap(await api.PUT("/api/me/strategy", { params: asCm(cmId!), body })),
     onSuccess: (me) => client.setQueryData(["me", cmId], me),
   });
 }

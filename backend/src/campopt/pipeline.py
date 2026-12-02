@@ -2,7 +2,7 @@
 
 Each CM's campaigns are decided with that CM's preset, target ROAS and hard rules. Paused
 campaigns get no recommendation; a campaign a CM revived is judged only on data since its
-resume date. With auto_apply, budget changes and pauses are written straight away.
+resume date. For CMs with auto-apply on, budget changes and pauses are written straight away.
 """
 
 from collections.abc import Callable
@@ -194,8 +194,14 @@ def _run(
     recs = pd.concat(decided, ignore_index=True)
 
     now = datetime.now()
-    decision = "auto" if settings.auto_apply else "pending"
+    auto_cms = set(
+        session.scalars(
+            select(models.StrategySetting.cm_id).where(models.StrategySetting.auto_apply)
+        )
+    )
+    owner = dict(zip(campaigns["campaign_id"], campaigns["owner_id"], strict=True))
     for r in recs.to_dict("records"):
+        auto = owner[r["campaign_id"]] in auto_cms
         session.add(
             models.Recommendation(
                 run_id=run.id,
@@ -207,11 +213,11 @@ def _run(
                 hard_rule=r["hard_rule"],
                 reason=str(r["reason"])[:255],
                 llm_note=str(r["llm_note"])[:512],
-                decision=decision,
-                decided_at=now if settings.auto_apply else None,
+                decision="auto" if auto else "pending",
+                decided_at=now if auto else None,
             )
         )
-        if settings.auto_apply and r["new_budget"] != r["budget"]:
+        if auto and r["new_budget"] != r["budget"]:
             source = "hard_rule" if r["hard_rule"] else "optimizer"
             apply_budget(session, r["campaign_id"], float(r["new_budget"]), as_of, source)
 

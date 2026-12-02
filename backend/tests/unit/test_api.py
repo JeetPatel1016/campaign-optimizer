@@ -68,12 +68,16 @@ def test_health(client: TestClient) -> None:
 def test_cms_me_and_strategy(client: TestClient) -> None:
     assert [c["name"] for c in client.get("/api/cms").json()] == ["Avery", "Jordan", "Riley"]
     me = client.get("/api/me", headers=CM1).json()
-    assert me["strategy"] == {"preset": "balanced", "target_roas": 1.2}
+    assert me["strategy"] == {"preset": "balanced", "target_roas": 1.2, "auto_apply": True}
     assert client.get("/api/me").status_code == 422  # header missing
     assert client.get("/api/me", headers={"X-CM-Id": "99"}).status_code == 404
 
-    body = {"preset": "aggressive", "target_roas": 1.3}
+    body = {"preset": "aggressive", "target_roas": 1.3, "auto_apply": False}
     assert client.put("/api/me/strategy", json=body, headers=CM1).json()["strategy"] == body
+    kept = client.put(
+        "/api/me/strategy", json={"preset": "balanced", "target_roas": 1.2}, headers=CM1
+    )
+    assert kept.json()["strategy"]["auto_apply"] is False  # left out: unchanged
     bad = client.put("/api/me/strategy", json={"preset": "yolo", "target_roas": 1.3}, headers=CM1)
     assert bad.status_code == 422
     assert len(client.get("/api/presets").json()) == 3

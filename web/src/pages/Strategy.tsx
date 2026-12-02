@@ -8,6 +8,7 @@ import { useCM } from "../cm";
 import { PageHeader } from "../components/PageHeader";
 import { Panel } from "../components/Panel";
 import { ErrorState, LoadingState } from "../components/States";
+import { Switch } from "../components/Switch";
 import { money, num } from "../format";
 import { va } from "../theme";
 import { useToast } from "../toast";
@@ -85,7 +86,7 @@ function StrategyForm({ cmId }: { cmId: number | null }) {
   const presets = usePresets();
   const save = useSaveStrategy(cmId);
   const toast = useToast();
-  const [draft, setDraft] = useState<{ preset: string; target: string } | null>(null);
+  const [draft, setDraft] = useState<{ preset: string; target: string; auto: boolean } | null>(null);
   const [savedFor, setSavedFor] = useState<number | null>(null);
 
   if (me.isError || presets.isError) {
@@ -98,17 +99,17 @@ function StrategyForm({ cmId }: { cmId: number | null }) {
   }
   if (!me.data || !presets.data) return <LoadingState label="Loading strategy…" />;
 
-  const saved = { preset: me.data.strategy.preset, target: num(me.data.strategy.target_roas) };
+  const saved = { preset: me.data.strategy.preset, target: num(me.data.strategy.target_roas), auto: me.data.strategy.auto_apply };
   const current = draft ?? saved;
   const target = Number(current.target);
   const valid = Number.isFinite(target) && target > 0.5 && target <= 5;
-  const dirty = draft !== null && (draft.preset !== saved.preset || Number(draft.target) !== Number(saved.target));
+  const dirty = draft !== null && (draft.preset !== saved.preset || Number(draft.target) !== Number(saved.target) || draft.auto !== saved.auto);
   const chosen = presets.data.find((p) => p.name === current.preset) ?? presets.data[0];
-  const status = dirty ? "Unsaved changes" : savedFor === cmId ? "Saved · applies from the next run" : `Current: ${title(saved.preset)}, target ${saved.target}`;
+  const status = dirty ? "Unsaved changes" : savedFor === cmId ? "Saved · applies from the next run" : `Current: ${title(saved.preset)}, target ${saved.target}, auto-apply ${saved.auto ? "on" : "off"}`;
 
   const onSave = () =>
     save.mutate(
-      { preset: current.preset, target_roas: target },
+      { preset: current.preset, target_roas: target, auto_apply: current.auto },
       { onSuccess: () => { setDraft(null); setSavedFor(cmId); toast("Strategy saved · applies from the next run"); } },
     );
 
@@ -137,6 +138,21 @@ function StrategyForm({ cmId }: { cmId: number | null }) {
           <Row label="Needs this much weighted spend before acting at all" value={money(chosen.min_spend)} last />
         </Panel>
       </Box>
+      <Panel>
+        <Box sx={{ display: "flex", alignItems: "flex-start", gap: 4 }}>
+          <Box sx={{ pt: "2px" }}>
+            <Switch on={current.auto} label="Auto-apply recommendations" onClick={() => setDraft({ ...current, auto: !current.auto })} />
+          </Box>
+          <div>
+            <Box sx={{ fontSize: 16, lineHeight: "24px", fontWeight: 600, color: va.inkStrong }}>Auto-apply recommendations</Box>
+            <Box sx={{ color: va.body, maxWidth: 720 }}>
+              {current.auto
+                ? "On: each run's budget changes and pauses take effect straight away. You can still read every recommendation, and resume a paused campaign yourself."
+                : "Off: recommendations wait for you to accept or reject them, and nothing changes until you do."}
+            </Box>
+          </div>
+        </Box>
+      </Panel>
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 4, pt: 4, borderTop: `1px dashed ${va.dashed}` }}>
         {save.isError && <Box sx={{ color: va.danger, fontSize: 13 }}>{save.error.message}</Box>}
         <Box sx={{ fontSize: 13, color: va.mute }} role="status">{status}</Box>

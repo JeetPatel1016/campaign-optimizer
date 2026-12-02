@@ -75,7 +75,7 @@ def init(
     days = settings.sim_history_days
     start = (today or utc_today()) - timedelta(days=days + 1)
     world = make_world(settings, start)
-    seed(session, world, presets)
+    seed(session, world, presets, auto_apply=settings.auto_apply)
     _play(session, world, days)
     store.write(root, "costrev", reporting.costrev(world, days))
     store.write(root, "revenue_revisions", reporting.revenue_revisions(world, days))

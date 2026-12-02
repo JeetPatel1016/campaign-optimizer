@@ -40,6 +40,7 @@ def seed(
     rules: Sequence[HardRule] = DEFAULT_RULES,
     target_roas: float = 1.2,
     default_preset: str = "balanced",
+    auto_apply: bool = True,
 ) -> None:
     """Presets are always refreshed; everything else is added only to an empty database."""
     for p in presets:
@@ -53,7 +54,12 @@ def seed(
     session.flush()
     for cm in cms:
         session.add(
-            models.StrategySetting(cm_id=cm.id, preset_name=default_preset, target_roas=target_roas)
+            models.StrategySetting(
+                cm_id=cm.id,
+                preset_name=default_preset,
+                target_roas=target_roas,
+                auto_apply=auto_apply,
+            )
         )
         for r in rules:
             session.add(

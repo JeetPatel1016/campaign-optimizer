@@ -10,7 +10,10 @@ REPO_ROOT = Path(__file__).parents[3]
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
+    # env_ignore_empty: a blank line like `OPENAI_API_KEY=` (as in .env.example) means unset
+    model_config = SettingsConfigDict(
+        env_file=REPO_ROOT / ".env", extra="ignore", env_ignore_empty=True
+    )
 
     mysql_host: str = "localhost"
     mysql_port: int = 3306
@@ -30,7 +33,7 @@ class Settings(BaseSettings):
     llm_max_calls_per_day: int = 10
 
     lake_root: Path = REPO_ROOT / "lake"
-    auto_apply: bool = True  # apply recommendations without a CM click (demo)
+    auto_apply: bool = True  # new CMs start with auto-apply on; each can switch it in the UI
     backtest_path: Path = REPO_ROOT / "backtest-results" / "latest.json"
 
     sim_seed: int = 7

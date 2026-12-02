@@ -45,11 +45,21 @@ def finished(run_id: int, timeout: float = 300) -> dict[str, Any]:
     raise TimeoutError(f"run {run_id} still {run['status']}")
 
 
+def manual_mode() -> None:
+    """Switch auto-apply off for every CM: the volume may hold a demo database with it on."""
+    for cm in httpx.get(f"{API}/api/cms").json():
+        headers = {"X-CM-Id": str(cm["id"])}
+        strategy = httpx.get(f"{API}/api/me", headers=headers).json()["strategy"]
+        body = {**strategy, "auto_apply": False}
+        assert httpx.put(f"{API}/api/me/strategy", json=body, headers=headers).status_code == 200
+
+
 def test_tick_run_accept_and_the_next_day_uses_the_budget() -> None:
     assert httpx.get(f"{API}/api/health").json() == {"status": "ok"}
+    manual_mode()
     run = finished(tick())
     recs = httpx.get(f"{API}/api/recommendations", params={"run": run["id"]}).json()
-    assert recs and all(r["decision"] == "pending" for r in recs)  # AUTO_APPLY is off
+    assert recs and all(r["decision"] == "pending" for r in recs)  # auto-apply is off
 
     rec = next(r for r in recs if r["new_budget"] > 0 and abs(r["new_budget"] - r["budget"]) > 1)
     decided = httpx.post(

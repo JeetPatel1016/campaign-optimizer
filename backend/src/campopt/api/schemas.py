@@ -17,7 +17,14 @@ class CM(Out):
 
 class Strategy(BaseModel):
     preset: str
+    target_roas: float
+    auto_apply: bool  # apply recommendations without a click
+
+
+class StrategyIn(BaseModel):
+    preset: str
     target_roas: float = Field(gt=0.5, le=5)
+    auto_apply: bool | None = None  # left out: keep the stored value
 
 
 class Me(CM):

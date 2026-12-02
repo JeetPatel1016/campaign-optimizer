@@ -1,5 +1,5 @@
 // Hard rules: kill switches checked before the model. View, switch on/off, edit inline, add, delete.
-import { Box, Button, ButtonBase, MenuItem, TextField } from "@mui/material";
+import { Box, Button, MenuItem, TextField } from "@mui/material";
 import { useState } from "react";
 
 import type { Schemas } from "../api/client";
@@ -7,6 +7,7 @@ import { useRuleChange, useRules } from "../api/queries";
 import { useCM } from "../cm";
 import { PageHeader } from "../components/PageHeader";
 import { Segmented } from "../components/Segmented";
+import { Switch } from "../components/Switch";
 import { ErrorState, LoadingState } from "../components/States";
 import { money, num } from "../format";
 import { eyebrow, va } from "../theme";
@@ -35,20 +36,6 @@ function problem(d: Draft): string {
   if (!Number.isFinite(Number(d.threshold)) || d.threshold.trim() === "") return "Threshold must be a number.";
   if (!Number.isFinite(Number(d.min_spend)) || Number(d.min_spend) < 0) return "Minimum spend must be $0 or more.";
   return "";
-}
-
-function Switch({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
-  return (
-    <ButtonBase
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={onClick}
-      sx={{ position: "relative", width: 34, height: 20, borderRadius: 999, border: `1px solid ${on ? va.green : va.hairline}`, bgcolor: on ? va.green : va.canvasSoft, "&.Mui-focusVisible": { outline: `1px solid ${va.greenSoft}` } }}
-    >
-      <Box sx={{ position: "absolute", top: 2, left: on ? 16 : 2, width: 14, height: 14, borderRadius: "50%", bgcolor: on ? va.canvas : va.mute, transition: "left 120ms" }} />
-    </ButtonBase>
-  );
 }
 
 const field = { "& .MuiOutlinedInput-root": { bgcolor: va.canvas }, "& input, & .MuiSelect-select": { fontFamily: va.mono, fontSize: 13 } };

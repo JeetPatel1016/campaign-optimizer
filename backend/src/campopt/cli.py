@@ -97,13 +97,15 @@ def main(argv: list[str] | None = None) -> None:
             print(f"LLM: {run.llm_calls} calls, ${run.llm_cost:.4f}, gate {run.llm_stats}")
         return
     if args.command == "db":
-        url = Settings().sqlalchemy_url
+        settings = Settings()
+        url = settings.sqlalchemy_url
         if args.action == "upgrade":
             db_seed.upgrade(url)
         else:
             presets = tune.load(TUNED_PATH)
             with make_sessions(make_engine(url))() as session:
-                db_seed.seed(session, World(SimConfig(seed=args.seed)), list(presets.values()))
+                world = World(SimConfig(seed=args.seed))
+                db_seed.seed(session, world, list(presets.values()), auto_apply=settings.auto_apply)
         return
     if args.command == "llm":
         record_openai_sample(args.seed, args.day, args.out)

@@ -23,7 +23,17 @@ test("strategy: preset limits in plain words; saving sends the chosen preset and
   await userEvent.click(screen.getByRole("button", { name: /Aggressive/ }));
   await userEvent.click(screen.getByRole("button", { name: "Save strategy" }));
   const [put] = sent(api, "PUT");
-  expect(await put.json()).toEqual({ preset: "aggressive", target_roas: 1.2 });
+  expect(await put.json()).toEqual({ preset: "aggressive", target_roas: 1.2, auto_apply: true });
+});
+
+test("strategy: auto-apply can be switched off and saved", async () => {
+  const api = fakeApi({ "/api/me": me, "/api/presets": presets, "/api/me/strategy": me });
+  renderAt("/strategy", "/strategy", <StrategyPage />);
+  await userEvent.click(await screen.findByRole("switch", { name: "Auto-apply recommendations" }));
+  expect(screen.getByText(/Off: recommendations wait for you/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Save strategy" }));
+  const [put] = sent(api, "PUT");
+  expect(await put.json()).toEqual({ preset: "balanced", target_roas: 1.2, auto_apply: false });
 });
 
 test("rules: condition in words; switching off and deleting call the API", async () => {

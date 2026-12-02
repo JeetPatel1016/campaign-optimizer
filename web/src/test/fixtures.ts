@@ -58,7 +58,7 @@ export const presets: Schemas["PresetOut"][] = [
   { name: "aggressive", margin: 0, max_up: 0.5, max_down: 0.4, p_up: 0.8, p_down: 0.7, p_pause: 0.85, half_life: 14, cooldown: 1, min_spend: 50 },
 ]; // prettier-ignore
 
-export const me: Schemas["Me"] = { id: 1, name: "Avery", strategy: { preset: "balanced", target_roas: 1.2 } };
+export const me: Schemas["Me"] = { id: 1, name: "Avery", strategy: { preset: "balanced", target_roas: 1.2, auto_apply: true } };
 
 export const rules: Schemas["RuleOut"][] = [
   { id: 4, name: "3-day ROAS crash", metric: "roas", window_days: 3, op: "<", threshold: 0.5, min_spend: 150, enabled: true },

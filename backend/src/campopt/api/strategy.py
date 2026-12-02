@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from campopt.api.deps import CMDep, SessionDep
-from campopt.api.schemas import CM, Me, PresetOut, Strategy
+from campopt.api.schemas import CM, Me, PresetOut, Strategy, StrategyIn
 from campopt.db import models
 
 router = APIRouter()
@@ -15,7 +15,9 @@ def _me(session: SessionDep, cm: models.CMUser) -> Me:
     if s is None:
         raise HTTPException(404, f"no strategy for campaign manager {cm.id}")
     return Me(
-        id=cm.id, name=cm.name, strategy=Strategy(preset=s.preset_name, target_roas=s.target_roas)
+        id=cm.id,
+        name=cm.name,
+        strategy=Strategy(preset=s.preset_name, target_roas=s.target_roas, auto_apply=s.auto_apply),
     )
 
 
@@ -30,12 +32,15 @@ def get_me(session: SessionDep, cm: CMDep) -> Me:
 
 
 @router.put("/me/strategy")
-def set_strategy(body: Strategy, session: SessionDep, cm: CMDep) -> Me:
+def set_strategy(body: StrategyIn, session: SessionDep, cm: CMDep) -> Me:
     if session.get(models.Preset, body.preset) is None:
         raise HTTPException(422, f"no preset {body.preset!r}")
-    session.merge(
-        models.StrategySetting(cm_id=cm.id, preset_name=body.preset, target_roas=body.target_roas)
-    )
+    s = session.get(models.StrategySetting, cm.id)
+    if s is None:
+        raise HTTPException(404, f"no strategy for campaign manager {cm.id}")
+    s.preset_name, s.target_roas = body.preset, body.target_roas
+    if body.auto_apply is not None:
+        s.auto_apply = body.auto_apply
     session.commit()
     return _me(session, cm)
 

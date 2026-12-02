@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Enum, ForeignKey, Index, Numeric, String, func
+from sqlalchemy import JSON, Enum, ForeignKey, Index, Numeric, String, func, true
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 ACTION = Enum("scale_up", "scale_down", "hold", "pause", name="action")
@@ -95,6 +95,8 @@ class StrategySetting(Base):
     cm_id: Mapped[int] = mapped_column(ForeignKey("cm_users.id"), primary_key=True)
     preset_name: Mapped[str] = mapped_column(ForeignKey("presets.name"))
     target_roas: Mapped[float]
+    # apply this CM's recommendations without a click; switched in the UI
+    auto_apply: Mapped[bool] = mapped_column(default=True, server_default=true())
 
 
 class Run(Base):

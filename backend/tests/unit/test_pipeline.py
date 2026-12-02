@@ -12,7 +12,7 @@ from campopt.db.seed import seed, upgrade
 from campopt.db.session import make_engine
 from campopt.lake import store
 from campopt.llm.advisor import SimulatedAdvisor
-from campopt.pipeline import run_daily
+from campopt.pipeline import make_advisor, run_daily
 from campopt.policy.presets import PRESETS
 from campopt.sim import reporting
 from campopt.sim.calibrate import simulate_static
@@ -46,8 +46,16 @@ def session(world: World, tmp_path: Path) -> Iterator[Session]:
 
 
 def settings(lake: Path, **overrides: object) -> Settings:
-    base = Settings(lake_root=lake, auto_apply=True, llm_mode="on", llm_max_calls_per_day=10)
+    base = Settings(lake_root=lake, llm_mode="on", llm_max_calls_per_day=10)
     return base.model_copy(update=overrides)
+
+
+def manual(session: Session, *cm_ids: int) -> None:
+    """Switch auto-apply off for these CMs (all of them if none are given)."""
+    for s in session.scalars(select(models.StrategySetting)):
+        if not cm_ids or s.cm_id in cm_ids:
+            s.auto_apply = False
+    session.commit()
 
 
 def recs(session: Session, run_id: int) -> dict[str, models.Recommendation]:
@@ -106,19 +114,28 @@ def test_without_auto_apply_recommendations_wait_for_the_cm(
     session: Session, world: World, lake: Path
 ) -> None:
     day = world.cfg.start_date + timedelta(days=DAY)
+    manual(session)
     before = session.scalar(select(func.count()).select_from(models.BudgetHistory))
-    got = recs(
-        session, run_daily(session, day, settings(lake, auto_apply=False), SimulatedAdvisor())
-    )
+    got = recs(session, run_daily(session, day, settings(lake), SimulatedAdvisor()))
     assert all(r.decision == "pending" for r in got.values())
     assert session.scalar(select(func.count()).select_from(models.BudgetHistory)) == before
+
+
+def test_auto_apply_is_per_cm(session: Session, world: World, lake: Path) -> None:
+    day = world.cfg.start_date + timedelta(days=DAY)
+    manual(session, 1)
+    owner = dict(session.execute(select(models.Campaign.id, models.Campaign.owner_id)).all())
+    got = recs(session, run_daily(session, day, settings(lake), SimulatedAdvisor()))
+    assert {r.decision for r in got.values() if owner[r.campaign_id] == 1} == {"pending"}
+    assert {r.decision for r in got.values() if owner[r.campaign_id] != 1} == {"auto"}
 
 
 def test_llm_calls_are_stored_and_the_daily_cap_spans_runs(
     session: Session, world: World, lake: Path
 ) -> None:
     day = world.cfg.start_date + timedelta(days=DAY)
-    cfg = settings(lake, llm_max_calls_per_day=2, auto_apply=False)
+    manual(session)
+    cfg = settings(lake, llm_max_calls_per_day=2)
     first = run_daily(session, day, cfg, SimulatedAdvisor())
     run_daily(session, day, cfg, SimulatedAdvisor())  # a re-run the same day
     calls = session.scalars(select(models.LLMAssessment)).all()
@@ -137,3 +154,9 @@ def test_a_queued_run_is_picked_up_by_id(session: Session, world: World, lake: P
     assert session.scalar(select(func.count()).select_from(models.Run)) == 1
     session.refresh(queued)
     assert queued.status == "done" and queued.campaigns > 0
+
+
+def test_a_blank_openai_key_uses_the_simulated_advisor(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "")  # as copied from .env.example
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]  # ignore a local .env
+    assert isinstance(make_advisor(settings), SimulatedAdvisor)
