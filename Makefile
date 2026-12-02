@@ -2,7 +2,7 @@ UV ?= uv
 BACKEND := backend
 RUN := cd $(BACKEND) && $(UV) run
 
-.PHONY: install test lint format backtest tune up
+.PHONY: install test lint format backtest tune up integration
 
 install:  ## Install Python 3.12 and all backend deps (incl. dev)
 	cd $(BACKEND) && $(UV) sync --extra dev --extra llm
@@ -25,5 +25,10 @@ backtest:  ## Holdout backtest (Phase 4)
 tune:  ## Tune presets on the simulator (Phase 4)
 	@echo "tune: not implemented yet (Phase 4)"; exit 1
 
-up:  ## Full stack (Phase 6)
+up:  ## The demo stack
 	docker compose up --build
+
+integration: export CAMPOPT_API = http://localhost:8000
+integration:  ## Stack end to end (no auto-apply, no LLM calls; keeps data volumes)
+	docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait api worker scheduler
+	$(RUN) pytest tests/integration -v

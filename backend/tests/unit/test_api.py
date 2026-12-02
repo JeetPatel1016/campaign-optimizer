@@ -13,7 +13,10 @@ from campopt.config import Settings
 from campopt.db import models
 from campopt.db.seed import seed, upgrade
 from campopt.db.session import make_engine, make_sessions
+from campopt.lake import store
 from campopt.policy.presets import PRESETS
+from campopt.sim import reporting
+from campopt.sim.calibrate import simulate_static
 from campopt.sim.config import SimConfig
 from campopt.sim.world import World
 
@@ -168,3 +171,49 @@ def test_resume_a_paused_campaign(client: TestClient, sessions: sessionmaker[Ses
             .order_by(models.BudgetHistory.id.desc())
         ).first()
     assert last is not None and (last.budget, last.source) == (60, "cm")
+
+
+def test_campaign_detail(
+    client: TestClient, sessions: sessionmaker[Session], tmp_path: Path
+) -> None:
+    add_run(sessions)
+    detail = client.get("/api/campaigns/c000").json()
+    assert detail["campaign"]["id"] == "c000" and detail["daily"] == []  # empty lake
+    assert [b["source"] for b in detail["budgets"]] == ["cm"]  # the launch budget
+    assert [(e["as_of"], e["action"]) for e in detail["estimates"]] == [("2026-03-02", "scale_up")]
+    assert client.get("/api/campaigns/nope").status_code == 404
+
+    world = simulate_static(SimConfig(seed=7, n_days=15))
+    store.write(tmp_path / "lake", "costrev", reporting.costrev(world, 15))
+    app.dependency_overrides[deps.get_settings] = lambda: Settings(lake_root=tmp_path / "lake")
+    daily = client.get("/api/campaigns/c003").json()["daily"]  # launched on day 0
+    assert len(daily) == 15
+    assert [d["mature"] for d in daily] == [True] * 5 + [False] * 10  # age >= 10 days
+    assert daily[0]["roas"] == pytest.approx(daily[0]["revenue"] / daily[0]["spend"])
+
+
+def test_llm_log_and_stats(client: TestClient, sessions: sessionmaker[Session]) -> None:
+    with sessions() as s:
+        run = models.Run(as_of=date(2026, 3, 2), status="done", llm_calls=1, llm_cost=0.0004,
+                         llm_stats={"candidates": 12, "cache_hits": 3, "flat": 1, "calls": 1,
+                                    "skipped_budget": 0, "cost": 0.0004})  # fmt: skip
+        s.add(run)
+        s.flush()
+        assessment = models.LLMAssessment(
+            run_id=run.id, as_of=run.as_of, topic="roofing", countries=["US"], context_hash="abc",
+            reply={"topic": "roofing"}, tokens_in=900, tokens_out=300, cost=0.0004, mode="shadow",
+        )  # fmt: skip
+        s.add(assessment)
+        s.commit()
+    [assessment] = client.get("/api/llm/assessments").json()
+    assert assessment["topic"] == "roofing" and assessment["cost"] == pytest.approx(0.0004)
+    [stats] = client.get("/api/llm/stats").json()
+    assert (stats["candidates"], stats["cache_hits"], stats["calls"]) == (12, 3, 1)
+
+
+def test_latest_backtest(client: TestClient, tmp_path: Path) -> None:
+    path = tmp_path / "latest.json"
+    app.dependency_overrides[deps.get_settings] = lambda: Settings(backtest_path=path)
+    assert client.get("/api/backtests/latest").status_code == 404
+    path.write_text('{"seeds": [7], "results": {"static": {"pct_of_oracle": 38.7}}}')
+    assert client.get("/api/backtests/latest").json()["results"]["static"]["pct_of_oracle"] == 38.7

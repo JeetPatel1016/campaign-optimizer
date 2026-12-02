@@ -122,3 +122,57 @@ class CampaignOut(Out):
     launch_budget: float
     status: str
     resumed_on: date | None
+
+
+class BudgetPoint(Out):
+    effective_date: date
+    budget: float
+    source: str
+
+
+class DailyPoint(BaseModel):
+    date: date
+    spend: float
+    revenue: float  # as reported so far
+    roas: float | None
+    mature: bool  # revenue fully reported (age >= 10 days)
+
+
+class EstimatePoint(BaseModel):
+    as_of: date
+    roas: float
+    q10: float
+    q90: float
+    action: str
+    shifted: bool
+
+
+class CampaignDetail(BaseModel):
+    campaign: CampaignOut
+    budgets: list[BudgetPoint]
+    daily: list[DailyPoint]
+    estimates: list[EstimatePoint]
+
+
+class AssessmentOut(Out):
+    id: int
+    run_id: int | None
+    as_of: date
+    topic: str
+    countries: list[str]
+    reply: dict[str, Any]
+    tokens_in: int
+    tokens_out: int
+    cost: float
+    mode: str
+
+
+class LLMRunStats(BaseModel):
+    run_id: int
+    as_of: date
+    candidates: int = 0
+    cache_hits: int = 0
+    flat: int = 0
+    calls: int = 0
+    skipped_budget: int = 0
+    cost: float = 0.0

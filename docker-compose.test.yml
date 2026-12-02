@@ -1,0 +1,16 @@
+# Overlay for `make integration`: CM decisions by hand, no LLM calls, and the test drives
+# ticks itself (the cron is set to a date that never comes round during a test).
+x-test-env: &test-env
+  AUTO_APPLY: "false"
+  LLM_MODE: "off"
+  SIM_TICK: "0 0 31 12 *"
+
+services:
+  datagen:
+    environment: *test-env
+  api:
+    environment: *test-env
+  worker:
+    environment: *test-env
+  scheduler:
+    environment: *test-env

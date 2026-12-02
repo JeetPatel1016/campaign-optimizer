@@ -2,10 +2,12 @@
 
 import argparse
 import json
-from datetime import date
+import urllib.request
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from campopt import datagen
 from campopt.config import Settings
 from campopt.db import models
 from campopt.db import seed as db_seed
@@ -41,6 +43,9 @@ def main(argv: list[str] | None = None) -> None:
         p.add_argument("--seed", type=int, default=7)
         p.add_argument("--days", type=int, default=120)
     generate.add_argument("--out", type=Path, default=Path("lake"))
+    sim.add_parser("init", help="seed MySQL and write the first days of history (demo stack)")
+    tick = sim.add_parser("tick", help="play the next day with the budgets in MySQL (demo stack)")
+    tick.add_argument("--post-run", metavar="URL", help="then queue a run, e.g. http://api:8000")
 
     bt = commands.add_parser("backtest", help="compare policies on closed-loop backtests")
     bt.add_argument("--seeds", type=int, nargs="+", default=list(tune.HOLDOUT_SEEDS))
@@ -51,7 +56,7 @@ def main(argv: list[str] | None = None) -> None:
         default=["static", "naive", "conservative", "balanced", "aggressive"],
         help="static, naive, oracle, <preset> or <preset>-tuned",
     )
-    bt.add_argument("--out", type=Path, default=Path("backtest-results/latest.json"))
+    bt.add_argument("--out", type=Path, default=Settings().backtest_path)
     tn = commands.add_parser("tune", help="tune presets on the tuning seeds")
     tn.add_argument("--presets", nargs="+", default=list(PRESETS))
     tn.add_argument("--days", type=int, default=120)
@@ -105,6 +110,19 @@ def main(argv: list[str] | None = None) -> None:
             tune.save(list(tuned.values()), TUNED_PATH)
         return
 
+    if args.action in ("init", "tick"):
+        settings = Settings()
+        with make_sessions(make_engine(settings.sqlalchemy_url))() as session:
+            if args.action == "init":
+                wrote = datagen.init(session, settings, list(tune.load(TUNED_PATH).values()))
+                print("wrote history" if wrote else "lake already has data; nothing to do")
+            else:
+                load_date = datagen.tick(session, settings)
+                print(f"played {load_date - timedelta(days=1)}")
+                if args.post_run:
+                    queue_run(args.post_run, load_date)
+        return
+
     world = simulate_static(SimConfig(seed=args.seed, n_days=args.days))
     if args.action == "generate":
         tables = {
@@ -124,6 +142,18 @@ def main(argv: list[str] | None = None) -> None:
             lo, hi = TARGETS[name]
             status = "ok" if lo <= value <= hi else "OUT OF RANGE"
             print(f"{name:32s} {value:8.2f}   target {lo}-{hi}   {status}")
+
+
+def queue_run(api: str, as_of: date) -> None:
+    """POST /api/runs for `as_of` (the scheduler does this after each tick)."""
+    request = urllib.request.Request(
+        f"{api.rstrip('/')}/api/runs",
+        data=json.dumps({"as_of": as_of.isoformat()}).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        print(f"queued run {json.load(response)['id']} for {as_of}")
 
 
 def record_openai_sample(seed: int, day: int, out: Path) -> None:

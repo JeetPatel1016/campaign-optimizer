@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, FastAPI
 
-from campopt.api import campaigns, recommendations, rules, runs, strategy
+from campopt.api import backtests, campaigns, llm, recommendations, rules, runs, strategy
 
 app = FastAPI(title="Campaign Optimizer")
 api = APIRouter(prefix="/api")
@@ -13,6 +13,6 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-for module in (strategy, rules, runs, recommendations, campaigns):
+for module in (strategy, rules, runs, recommendations, campaigns, llm, backtests):
     api.include_router(module.router)
 app.include_router(api)

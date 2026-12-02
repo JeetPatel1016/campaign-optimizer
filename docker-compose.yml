@@ -1,4 +1,19 @@
-# Values come from .env (copy .env.example). More services are added as Phase 6 lands.
+# `docker compose up` runs the demo: a simulated world, the optimizer and its API.
+# Values come from .env (copy .env.example); the settings below point services at each other.
+
+x-backend: &backend
+  build: ./backend
+  image: campopt-backend
+  env_file: .env
+  environment:
+    MYSQL_HOST: mysql
+    MYSQL_PORT: "3306"
+    REDIS_URL: redis://redis:6379/0
+    LAKE_ROOT: /data/lake
+    BACKTEST_PATH: /data/backtest-results/latest.json
+    AUTO_APPLY: ${AUTO_APPLY:-true}
+    LLM_MODE: ${LLM_MODE:-shadow}
+    SIM_TICK: ${SIM_TICK:-*/15 * * * *}
 
 services:
   mysql:
@@ -18,6 +33,74 @@ services:
       timeout: 5s
       retries: 20
 
+  redis:
+    image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # One-off setup: migrate, seed and write the first days of history, then exit.
+  datagen:
+    <<: *backend
+    command: sh -c "campopt db upgrade && campopt sim init"
+    volumes:
+      - lake:/data/lake
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *backend
+    command: uvicorn campopt.api.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - lake:/data/lake:ro
+      - backtests:/data/backtest-results:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      datagen:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    <<: *backend
+    command: rq worker optimizer --url redis://redis:6379/0
+    volumes:
+      - lake:/data/lake:ro
+    depends_on:
+      datagen:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Every SIM_TICK: play the next day into the lake, then POST /api/runs.
+  scheduler:
+    <<: *backend
+    command: sh scheduler/run.sh
+    volumes:
+      - lake:/data/lake
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Backtests and tuning, never part of the live stack:
+  # docker compose --profile tools run --rm tools backtest --policies balanced-tuned
+  tools:
+    <<: *backend
+    profiles: [tools]
+    entrypoint: ["campopt"]
+    volumes:
+      - backtests:/data/backtest-results
+
   # Database browser at http://localhost:8080 (server: mysql). Dev only:
   # docker compose --profile debug up -d adminer
   adminer:
@@ -33,3 +116,5 @@ services:
 
 volumes:
   mysql-data:
+  lake:
+  backtests:
